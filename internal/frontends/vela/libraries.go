@@ -218,6 +218,13 @@ func libraryWire(view frontend.View) object {
 	}
 	if remixBrowser(view) {
 		defaultSort, defaultDirection = "popularity", "desc"
+		if frenchWeb() {
+			for _, opt := range sorts {
+				if label := frenchSorts[opt["id"].(string)]; label != "" {
+					opt["label"] = label
+				}
+			}
+		}
 		tabs = []object{{"id": "library", "label": "Bibliothèque", "kind": "library", "sort": defaultSort, "direction": defaultDirection}}
 		if !remixFolder(view) {
 			tabs = append(tabs, object{"id": "recommended", "label": "Sélection", "kind": "recommended"},
@@ -259,7 +266,9 @@ func (i *instance) libraries(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, r)
 		return
 	}
+	fullViews := views
 	views, err = i.navigationLibraries(r, v, views)
+	views = remixNavigation(views)
 	if err != nil {
 		fail(w, err, r)
 		return
@@ -286,6 +295,8 @@ func (i *instance) libraries(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	for _, view := range views[start:end] {
 		wire := i.offeredLibraryWire(view)
+		_, label := remixPair(fullViews, view)
+		remixOptions(wire, label)
 		if remixBrowser(view) {
 			i.remixGenres(r.WithContext(genreCtx), v, scope, view, wire)
 		} else {
@@ -616,6 +627,11 @@ func (i *instance) libraryItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	library := i.offeredLibraryWire(view)
+	folder, label := remixPair(views, view)
+	remixOptions(library, label)
+	if folder != "" && r.URL.Query().Get("tab") == "nas" {
+		view.Tabs = []frontend.ViewTab{{ID:"nas", Kind:"view", Layout:"grid", Search:true}}
+	}
 	q, sort, direction, errCode := libraryQuery(r, view, library)
 	if errCode == 404 {
 		problem(w, 404, "not-found", "not_found")
@@ -630,18 +646,18 @@ func (i *instance) libraryItems(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, r)
 		return
 	}
-	c, err := i.readLiveCursor(r, scope, hashJSON([]any{"library-items", id, r.URL.Query().Get("tab"), q, q.Filter.TabRules, q.Filter.TabFallback}))
+	c, err := i.readLiveCursor(r, scope, hashJSON([]any{"library-items", id, folder, r.URL.Query().Get("tab"), q, q.Filter.TabRules, q.Filter.TabFallback}))
 	if err != nil {
 		fail(w, err, r)
 		return
 	}
 	snapshot := hashJSON(views)
-	if c.Offset > 10000 || (c.Snapshot != "" && c.Snapshot != snapshot) {
+	if (c.Offset > 10000 && !remixBrowser(view) && folder == "") || (c.Snapshot != "" && c.Snapshot != snapshot) {
 		fail(w, frontend.ErrLiveGuideStale)
 		return
 	}
 	q.Offset = c.Offset
-	page, err := i.host.Experience.LibraryItems(r.Context(), v, requestDevice(r), id, q)
+	page, moreCombined, combined, err := i.remixPage(r, v, id, folder, q, &c)
 	if err != nil {
 		fail(w, err, r)
 		return
@@ -665,8 +681,10 @@ func (i *instance) libraryItems(w http.ResponseWriter, r *http.Request) {
 	}
 	expanding := page.Expanding
 	if len(page.Items) == q.Limit {
-		hasMore := false
-		if page.TotalExact && page.Total >= 0 {
+		hasMore := moreCombined
+		if combined {
+			// The merged reader already looked ahead in both sources.
+		} else if page.TotalExact && page.Total >= 0 {
 			hasMore = c.Offset+len(page.Items) < page.Total
 		} else {
 			// Ask for one next item only after the page establishes its keyset end.
@@ -675,7 +693,7 @@ func (i *instance) libraryItems(w http.ResponseWriter, r *http.Request) {
 			nextQuery.Offset += len(page.Items)
 			nextQuery.Limit = 1
 			nextQuery.CheapTotal = false
-			more, e := i.host.Experience.LibraryItems(r.Context(), v, requestDevice(r), id, nextQuery)
+			more, _, _, e := i.remixPage(r, v, id, folder, nextQuery, &c)
 			if e != nil {
 				fail(w, e, r)
 				return

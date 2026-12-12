@@ -1,0 +1,34 @@
+package vela
+
+import (
+	"net/http/httptest"
+	"testing"
+	"github.com/braedonsaunders/ether/internal/frontend"
+)
+
+func TestRemixFolderScope(t *testing.T) {
+	t.Setenv("VELA_REMIX_LIBRARY","1")
+	t.Setenv("VELA_NAS_MOVIES","5101")
+	main := frontend.View{ID:"1", Type:frontend.TypeMovie}
+	local := frontend.View{ID:"5101", Type:frontend.TypeMovie}
+	for _, v := range []frontend.View{main,local} {
+		if id,_:=remixPair([]frontend.View{v},v); id!="" || len(remixNavigation([]frontend.View{v}))!=1 { t.Fatal("unpaired folder") }
+	}
+	views := []frontend.View{main,local}
+	id, name := remixPair(views,main)
+	if id!="5101" || name!="Films" || len(remixNavigation(views))!=1 { t.Fatal("merge") }
+	w := libraryWire(main)
+	remixOptions(w, name)
+	if w["tabs"].([]object)[1]["id"]!="nas" { t.Fatal("missing tab") }
+	req:=httptest.NewRequest("GET","/items?tab=nas",nil)
+	if _,_,_,code:=libraryQuery(req,main,w); code!=404 { t.Fatal("unpaired tab accepted") }
+}
+func TestRemixRelated(t *testing.T) {
+	seed := frontend.Title{Key:1,Type:frontend.TypeMovie,Title:"Un film",Genres:[]string{"A","B"}}
+	x,y,z:=seed,seed,seed
+	x.Key,x.Genres=2,[]string{"A"}
+	y.Key=3
+	z.Key,z.Type=4,frontend.TypeShow
+	got:=remixRank(seed,[]frontend.Title{seed,x,z,y,y})
+	if len(got)!=2 || got[0].Key!=3 || got[1].Key!=2 { t.Fatal("ranking") }
+}

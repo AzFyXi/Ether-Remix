@@ -10,6 +10,7 @@ import (
 )
 
 type liveCursor struct {
+	LocalOffset int `json:",omitempty"`
 	Scope, Query, Snapshot string
 	Offset                 int
 	CollectionAfter        frontend.RatingKey `json:",omitempty"`

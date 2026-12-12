@@ -141,6 +141,13 @@ func ServeVelaWithBrand(w http.ResponseWriter, r *http.Request, dir string, bran
 		return
 	}
 	defer f.Close()
+	if rel == "remix-fr.js" && os.Getenv("VELA_WEB_FR") == "1" {
+		w.Header().Set("Content-Type","text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control","no-cache")
+		w.Header().Set("X-Content-Type-Options","nosniff")
+		_, _ = w.Write(remixFrench)
+		return
+	}
 	if rel == "" || rel == "index.html" {
 		if info, err := f.Stat("index.html"); err == nil && info.Mode().IsRegular() {
 			serveBrandedVelaDoc(w, r, f, dir, "index.html", info, brand)
@@ -438,6 +445,9 @@ const velaStartupIndicator = `<style>
 
 func patchVelaHTML(raw []byte, appName string, hasCustomIcon, iconIsSVG bool, basePath string) []byte {
 	out := raw
+	if os.Getenv("VELA_WEB_FR") == "1" {
+		out = bytes.Replace(out, []byte("</head>"), []byte(`<script src="/vela/remix-fr.js"></script></head>`), 1)
+	}
 	// The release's Expo mount starts empty. Its first render removes
 	// the indicator through :empty, without a timer or a script.
 	if bytes.Contains(out, []byte(`<div id="root"></div>`)) {

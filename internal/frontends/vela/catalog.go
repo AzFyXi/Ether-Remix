@@ -1261,6 +1261,11 @@ func (i *instance) detail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	i.warmDetail(r, v, d)
+	if frenchWeb() && !d.Title.Key.IsPluginKey() && (d.Title.Type == frontend.TypeMovie || d.Title.Type == frontend.TypeShow) {
+		if related := i.remixRelated(r, v, t, d.Title); len(related) > 0 {
+			out["remixRelated"] = related
+		}
+	}
 	varyLanguage(w)
 	cacheDetail(w, r, out, pending)
 }
