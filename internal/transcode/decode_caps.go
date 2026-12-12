@@ -402,6 +402,15 @@ func decodeSample(k decodeKey) (encoder, pixel, profile string) {
 
 const decodeFailurePrefix = "hardware decode/download probe failed: "
 
+// Some NVDEC devices require at least 144 pixels in each dimension.
+// Keep the two-frame fixture small and let the existing decode checks decide.
+func decodeProbeSize(accel string) string {
+	if accel == AccelNVENC {
+		return "256x192"
+	}
+	return "128x128"
+}
+
 func (c *decodeProbeCache) probe(k decodeKey) (bool, string) {
 	enc, pixel, profile := decodeSample(k)
 	if k.accel == AccelVAAPI && enc == "libaom-av1" && !c.encoders[enc] {
@@ -431,7 +440,7 @@ func (c *decodeProbeCache) probe(k decodeKey) (bool, string) {
 		}
 		return err == nil && (contains(args, "libsvtav1") || probeStderrClean(stderr.String()))
 	}
-	args := []string{"-f", "lavfi", "-i", "color=size=128x128:rate=25,format=" + pixel, "-frames:v", "2", "-an", "-c:v", enc, "-threads", "1", "-pix_fmt", pixel, "-profile:v", profile}
+	args := []string{"-f", "lavfi", "-i", "color=size=" + decodeProbeSize(k.accel) + ":rate=25,format=" + pixel, "-frames:v", "2", "-an", "-c:v", enc, "-threads", "1", "-pix_fmt", pixel, "-profile:v", profile}
 	switch enc {
 	case "libx264":
 		args = append(args, "-preset", "ultrafast")

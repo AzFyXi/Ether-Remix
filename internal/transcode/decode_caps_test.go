@@ -327,3 +327,13 @@ func TestWindowsIntelDecodeFallsBackToVerifiedD3D11(t *testing.T) {
 		t.Fatalf("decode route = %q, want d3d11va", got)
 	}
 }
+
+func TestDecodeProbeSizeNVDEC(t *testing.T) {
+	var width, height int
+	if n, err := fmt.Sscanf(decodeProbeSize(AccelNVENC), "%dx%d", &width, &height); err != nil || n != 2 || width < 144 || height < 144 || width%16 != 0 || height%16 != 0 {
+		t.Fatalf("invalid NVDEC sample dimensions: %dx%d", width, height)
+	}
+	if decodeProbeSize(AccelVAAPI) != "128x128" || decodeProbeSize(AccelQSV) != "128x128" {
+		t.Fatal("non-NVIDIA probes should stay unchanged")
+	}
+}

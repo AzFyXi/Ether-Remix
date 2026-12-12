@@ -38,7 +38,43 @@ jobs:
 
           FROM build AS vela-test
           RUN CGO_ENABLED=0 GOEXPERIMENT=simd go test -count=1 -timeout 8m ./internal/frontends/vela ./internal/overlays && \
-              CGO_ENABLED=0 GOEXPERIMENT=simd go test -count=1 -timeout 4m -run 'TestPSE|TestVelaLocalBadgeScope' ./internal/experience ./internal/pse/localmedia
+              CGO_ENABLED=0 GOEXPERIMENT=simd go test -count=1 -timeout 4m -run 'TestPSE|TestVelaLocalBadgeScope|^TestDecodeProbeSizeNVDEC$|^TestDecodeCapabilityGraphs$|^TestDecodeCapabilityPersistenceAndRecovery
+          EOF
+          docker buildx build --platform linux/amd64 --target vela-test \
+            -f "$RUNNER_TEMP/Dockerfile.vela" --build-arg VERSION="$VERSION" \
+            --build-arg COMMIT="$GITHUB_SHA" --cache-from type=gha,scope=vela034 .
+      - name: Build candidate
+        run: |
+          set -euo pipefail
+          docker buildx build --platform linux/amd64 --load \
+            --build-arg VERSION="$VERSION" --build-arg COMMIT="$GITHUB_SHA" \
+            --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --label org.opencontainers.image.version="$VERSION" \
+            --cache-from type=gha,scope=vela034 --cache-to type=gha,scope=vela034,mode=max \
+            -t "$IMAGE:sha-$GITHUB_SHA" .
+      - name: Smoke test on temporary volumes
+        run: |
+          set -euo pipefail
+          id=$(docker run -d --network none "$IMAGE:sha-$GITHUB_SHA")
+          trap 'docker rm -fv "$id" >/dev/null' EXIT
+          for i in {1..60}; do
+            if docker exec "$id" /usr/lib/ether/ether healthcheck; then exit 0; fi
+            sleep 3
+          done
+          echo "Health check failed" >&2
+          exit 1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish tested image by commit
+        run: |
+          set -euo pipefail
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE:sha-$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+ ./internal/experience ./internal/pse/localmedia ./internal/transcode
           EOF
           docker buildx build --platform linux/amd64 --target vela-test \
             -f "$RUNNER_TEMP/Dockerfile.vela" --build-arg VERSION="$VERSION" \
