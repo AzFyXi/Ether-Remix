@@ -69,8 +69,49 @@
   div[style*="background-color: rgb(245, 241, 233)"]:has(>a[aria-label^="Lire "],>a[aria-label="Lecture"],>a[aria-label^="Reprendre"]){background:linear-gradient(115deg,#c785e0,#40c4ff)!important;box-shadow:0 0 0 2px #101827,0 0 0 3px #40c4ff!important}\
   .remix-related{color:#f5f8ff}.remix-track a:is(:hover,:focus-visible) img{outline-color:#40c4ff}';
   const labels = new Map(Object.entries({
+    'Library views':'Vues de la bibliothèque', 'More info':'Plus d’infos', 'Profile and appearance':'Profil et apparence',
+    'Next titles':'Titres suivants', 'Previous titles':'Titres précédents', 'Next featured title':'Sélection suivante',
+    'Previous featured title':'Sélection précédente', 'Pause slideshow':'Suspendre le diaporama', 'Resume slideshow':'Relancer le diaporama',
+    'Trending now':'Tendances du moment', 'Picked for you':'Pour vous', 'Popular now':'Populaires en ce moment',
+    'TRENDING NOW':'TENDANCES DU MOMENT', 'PICKED FOR YOU':'POUR VOUS', 'New releases':'Nouveautés',
+    'Trailer previews':'Aperçus des bandes-annonces', "Who's watching?":"Qui regarde ?", 'Manage libraries':'Gérer les bibliothèques',
+    'Add a server':'Ajouter un serveur', 'Servers':'Serveurs', 'Server':'Serveur', 'Manage profiles':'Gérer les profils',
+    'Streaming quality':'Qualité vidéo', 'On Wi-Fi':'En Wi-Fi', 'On mobile data':'Sur réseau mobile',
+    'From the next title':'À partir du prochain titre', 'Autoplay next episode':'Lire automatiquement l’épisode suivant',
+    'Are you still watching?':'Toujours là ?', 'After 3 episodes':'Après 3 épisodes', 'After 5 episodes':'Après 5 épisodes',
+    'Skip intro':'Passer le générique', 'Skip credits':'Passer le générique de fin', 'Skip recap':'Passer le résumé',
+    'Skip preview':'Passer l’aperçu', 'Button':'Bouton', 'Automatic':'Automatique', 'Back step':'Durée du retour rapide',
+    'Forward step':'Durée de l’avance rapide','Up Next countdown':'Compte à rebours avant la suite',
+    'Show cast when paused':'Afficher la distribution en pause', 'Spoilers':'Divulgâchage',
+    'Hide unwatched episode stills':'Masquer les images des épisodes non vus',
+    'Hide unwatched episode summaries':'Masquer les résumés des épisodes non vus',
+    'Hide unwatched episode names':'Masquer les titres des épisodes non vus',
+    'Decade':'Décennie', 'Year range':'Période', 'From year':'Année de début', 'To year':'Année de fin',
+    'Search Genre':'Rechercher un genre','Search Year':'Rechercher une année','Search Decade':'Rechercher une décennie',
+    'Search Date added':'Rechercher une date d’ajout','Search Resolution':'Rechercher une résolution',
+    'Search HDR':'Rechercher un format HDR', 'Search genres':'Rechercher un genre','Search years':'Rechercher une année',
+    'Mark show watched':'Marquer la série comme vue', 'Mark show unwatched':'Marquer la série comme non vue',
+    'Not interested':'Ça ne m’intéresse pas', 'Thumbs up':'J’aime','Thumbs down':'Je n’aime pas',
+    'Mark movie watched':'Marquer le film comme vu','Mark movie unwatched':'Marquer le film comme non vu',
+    'Mark episode watched':'Marquer l’épisode comme vu','Mark episode unwatched':'Marquer l’épisode comme non vu',
+    'Now Playing':'Lecture en cours', 'Back 10 seconds':'Reculer de 10 secondes','Forward 10 seconds':'Avancer de 10 secondes',
+    'Skip backward':'Reculer', 'Skip forward':'Avancer', 'Mute':'Couper le son','Unmute':'Rétablir le son',
+    'Audio track':'Piste audio', 'Audio tracks':'Pistes audio', 'Audio and subtitles':'Audio et sous-titres',
+    'English subtitles':'Sous-titres anglais','French subtitles':'Sous-titres français','Subtitles off':'Sous-titres désactivés',
+    'Select season':'Choisir la saison','Previous episode':'Épisode précédent','Watch next':'Regarder la suite',
+    'See more':'Voir plus', 'View all':'Tout voir', 'Related':'Titres similaires', 'Suggestions':'Suggestions',
+    'New this week':'Nouveautés de la semaine', 'All movies':'Tous les films', 'All shows':'Toutes les séries',
+    'Choose a server':'Choisir un serveur', 'Connect to a server':'Se connecter à un serveur', 'Server address':'Adresse du serveur',
+    'Connect':'Connexion', 'Username':'Nom d’utilisateur','Password':'Mot de passe', 'Log in':'Connexion',
+    'Remember me':'Se souvenir de moi','Forgot password?':'Mot de passe oublié ?', 'Choose a profile':'Choisir un profil',
+    'Remove':'Retirer', 'Edit':'Modifier', 'Add':'Ajouter','Hide':'Masquer', 'Show':'Afficher', 'Select':'Sélectionner',
+    'Save changes':'Enregistrer les modifications', 'Select all':'Tout sélectionner', 'Play all':'Tout lire', 'Shuffle':'Lecture aléatoire',
+    'Previous month':'Mois précédent','Next month':'Mois suivant','Today':'Aujourd’hui','Yesterday':'Hier','Tomorrow':'Demain',
+    'This week':'Cette semaine','This month':'Ce mois-ci','Upcoming':'À venir', 'New episodes':'Nouveaux épisodes',
+    'Collections':'Collections', 'All seasons':'Toutes les saisons', 'Specials':'Épisodes spéciaux', 'Recently played':'Lectures récentes',
+    'On this device':'Sur cet appareil', 'Back to home':'Retour à l’accueil', 'No items':'Aucun élément',
     'Skip to content':'Aller au contenu', Home:'Accueil', Calendar:'Calendrier',
-    Search:'Rechercher', 'Search this library':'Rechercher dans cette bibliothèque',
+    Search:'Rechercher', 'Search this library':'Rechercher un titre…',
     'Search movies, shows, and more':'Rechercher un film, une série…',
     'Search for anything':'Rechercher un titre…', 'Search everything':'Rechercher partout',
     'Search for titles, people, and more':'Rechercher des titres, des personnes…',
@@ -95,7 +136,7 @@
     'Loading…':'Chargement…', 'Loading...':'Chargement…', Library:'Bibliothèque', 'My library':'Ma bibliothèque',
     Movies:'Films', Shows:'Séries', 'TV shows':'Séries', 'TV Shows':'Séries', 'TV Show':'Série', Series:'Série',
     People:'Personnes', 'Cast & crew':'Distribution et équipe', Featuring:'Distribution', Cast:'Distribution',
-    'Behind the story':'Équipe du film', Crew:'Équipe technique', 'More like this':'Dans le même genre',
+    'Behind the story':'Équipe artistique et technique', Crew:'Équipe technique', 'More like this':'Dans le même genre',
     'More information':'En savoir plus', 'About':'À propos', Details:'Détails', 'Extras':'Bonus',
     Seasons:'Saisons', Episodes:'Épisodes', Season:'Saison', Play:'Lecture', Resume:'Reprendre', Continue:'Continuer',
     'Continue watching':'Reprendre la lecture', 'Up next':'À suivre', 'Next episode':'Épisode suivant',
@@ -130,9 +171,18 @@
     if (/^Results for /.test(s)) return 'Résultats pour '+s.slice(12);
     if (/^Searching for /.test(s)) return 'Recherche de '+s.slice(14);
     if (/^\d+ results? for /.test(s)) return s.replace(/ result(s?) for /,' résultat$1 pour ');
+    if (/^(Genre|Year|Decade|Year range|Resolution|Date added|HDR): /.test(s)) {
+      const i=s.indexOf(': ');
+      return fr(s.slice(0,i))+' · '+fr(s.slice(i+2));
+    }
+    if (/^· (Picked for you|Trending now)$/.test(s)) return '· '+fr(s.slice(2));
+    if (/^Slide \d+ of \d+: /.test(s)) return s.replace(/^Slide (\d+) of (\d+): /,'Sélection $1 sur $2 · ').replace('Trending now','Tendances du moment').replace('Picked for you','Pour vous');
+    if (/^Next episode: /.test(s)) return 'Épisode suivant · '+s.slice(14);
+    if (/^Play episode /.test(s)) return 'Lire l’épisode '+s.slice(13);
+    if (/^S\d+/i.test(s) && /\bepisodes?\b/.test(s)) return s.replace(/\bepisode/g,'épisode');
     if (labels.has(s)) return labels.get(s);
     if (/^Playback could not be started\b/i.test(s)) return 'Impossible de démarrer la lecture.';
-    if (/^Search this library[.‥…]*$/i.test(s)) return 'Rechercher dans cette bibliothèque';
+    if (/^Search this library[.‥…]*$/i.test(s)) return 'Rechercher un titre…';
     if (/^Search (for |movies|shows|titles|across |your )/i.test(s)) return 'Rechercher un titre, une personne…';
     if (/^Sort: /.test(s)) return 'Tri · '+s.slice(6).split(', ').map(fr).join(', ');
     let m = s.match(/^(.*?)\s*([↓↑])$/);
@@ -141,7 +191,7 @@
     if (m) {
       const n = m[1].trim().replace(/,(?=\d{3})/g,' ');
       const kind = {title:'titre',episode:'épisode',season:'saison',result:'résultat',movie:'film',show:'série'}[m[2].toLowerCase().replace(/s$/,'')];
-      return n+' '+kind+(n==='1'?'':'s')+(m[3]?' · '+fr(m[3]):'');
+      return n+' '+kind+(n==='1'?'':'s')+(kind==='titre' && !location.search.includes('view=nas') && document.querySelector('button[aria-label="Afficher la suite"],button[aria-label="Show more"]')?(n==='1'?' chargé':' chargés'):'')+(m[3]?' · '+fr(m[3]):'');
     }
     if (/^See all /.test(s)) return 'Tout voir · '+s.slice(8);
     if (/^Open /.test(s)) return 'Ouvrir '+s.slice(5);

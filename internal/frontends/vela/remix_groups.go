@@ -65,6 +65,11 @@ func (i *instance) remixPage(r *http.Request, v *frontend.Viewer, id, folder str
 		}
 	}
 	page, err := i.host.Experience.LibraryItems(r.Context(), v, requestDevice(r), id, q)
+	// Theme pages count the entire authorized, filtered membership before
+	// slicing. Preserve the count and avoid a second scan just for lookahead.
+	if err == nil && id == folder && folder != "" && page.Total >= q.Offset+len(page.Items) {
+		page.TotalExact = true
+	}
 	return page, false, false, err
 }
 
