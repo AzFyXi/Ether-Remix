@@ -3,6 +3,71 @@
 (() => {
   'use strict';
   const base = new URL('.', document.currentScript.src).pathname;
+  // The accent and private library label are deployment settings. Preserve
+  // custom wordmarks set by the owner through Ether's native branding page.
+  const label=document.currentScript.dataset.library?.trim();
+  const colors=document.currentScript.dataset.theme==='aurora';
+  let lastIssue=null;
+  function capacityText(){
+    if(lastIssue && lastIssue.page===location.pathname && Date.now()-lastIssue.at<120000) return lastIssue.text;
+    return 'Le serveur a refusé la lecture. Vérifie les limites de flux et les sources disponibles.';
+  }
+  function playbackStatus(response){
+    lastIssue=null;
+    if(response.ok) return;
+    const page=location.pathname;
+    response.clone().json().then(data=>{
+      if (page!==location.pathname) return;
+      const code=data?.error?.code;
+      let text='';
+      if(code==='indexer_budget_exhausted') text='Le quota quotidien de recherche est épuisé.';
+      if(code==='indexer_throttled') text='La recherche de sources est temporairement suspendue.';
+      if(code==='playback_capacity'||code==='stream_limit') text='La limite de lectures ou de conversions simultanées est atteinte.';
+      if(code==='source_unavailable') text='Aucune source lisible pour ce titre.';
+      if(code==='source_capacity') text='La source vidéo est temporairement saturée.';
+      if(!text) return;
+      const delay=Number(response.headers.get('Retry-After')||data?.error?.retry?.afterSeconds);
+      if(delay>0 && delay<=86400) text+=' Réessaie vers '+new Date(Date.now()+delay*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+'.';
+      lastIssue={at:Date.now(),page,text};
+      document.querySelectorAll('[data-remix-capacity]').forEach(n=>{
+        if(n.childNodes.length===1 && n.firstChild.nodeType===3 && n.textContent!==text) n.firstChild.nodeValue=text;
+      });
+    }).catch(()=>{});
+  }
+  function brand(){
+    if(!colors && !label) return;
+    const link=document.querySelector('a[aria-label="Vela home"],a[data-remix-home]');
+    const box=link?.parentElement;
+    if(!box || link.hasAttribute('data-remix-home')) return;
+    if(box.querySelector('img[src*="/branding/"]')) return;
+    box.classList.add('remix-home');
+    link.dataset.remixHome='1';
+    link.setAttribute('aria-label',(label||'Vela')+' · Accueil');
+    const mark=document.createElement('span');
+    mark.className='remix-sign';
+    mark.setAttribute('aria-hidden','true');
+    const glyph=document.createElement('i');
+    mark.append(glyph,document.createTextNode(label||'Vela'));
+    if(label && label!=='Vela') {
+      const by=document.createElement('small');by.textContent='Vela';mark.append(by);
+    }
+    box.insertBefore(mark,link);
+  }
+  const jellyStyle='\
+  .remix-home>div[aria-hidden=true]{display:none!important}\
+  .remix-sign{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;letter-spacing:-.7px;font:650 19px/1.1 system-ui;color:#f5fbff;position:relative;padding:4px 1px 5px}\
+  .remix-sign small{font:650 8px/1 system-ui;color:#91cbff;letter-spacing:1px;text-transform:uppercase;align-self:flex-end;margin-bottom:2px}\
+  .remix-sign i{width:26px;height:24px;display:inline-block;background:linear-gradient(120deg,#aa5cc3 10%,#40c4ff 85%);clip-path:polygon(0 5%,32% 5%,53% 54%,75% 5%,100% 5%,58% 98%,46% 98%)}\
+  @media(max-width:1050px){.remix-sign small{display:none}.remix-sign{font-size:16px}}\
+  @media(max-width:540px){.remix-sign{font-size:0;gap:0}}\
+  div[style*="background-color: rgb(9, 11, 14)"]{background-color:#101827!important}\
+  div[style*="background-color: rgb(21, 25, 30)"]{background-color:#1b273b!important}\
+  div[style*="background-color: rgba(9, 11, 14,"]{background-color:rgba(13,21,35,.90)!important}\
+  div[style*="background-color: rgb(220, 185, 152)"],div[style*="background-color: rgb(241, 194, 125)"],div[style*="background-color: rgb(242, 195, 126)"]{background:linear-gradient(115deg,#c785e0,#40c4ff)!important}\
+  :is(div,span,h1,h2)[style^="color: rgb(220, 185, 152)"],:is(div,span)[style^="color: rgb(241, 194, 125)"]{color:#56caff!important}\
+  [style*="border-color: rgb(220, 185, 152)"]{border-color:#40c4ff!important}\
+  div[style*="background-color: rgb(245, 241, 233)"]:has(>a[aria-label^="Lire "],>a[aria-label="Lecture"],>a[aria-label^="Reprendre"]){background:linear-gradient(115deg,#c785e0,#40c4ff)!important;box-shadow:0 0 0 2px #101827,0 0 0 3px #40c4ff!important}\
+  .remix-related{color:#f5f8ff}.remix-track a:is(:hover,:focus-visible) img{outline-color:#40c4ff}';
   const labels = new Map(Object.entries({
     'Skip to content':'Aller au contenu', Home:'Accueil', Calendar:'Calendrier',
     Search:'Rechercher', 'Search this library':'Rechercher dans cette bibliothèque',
@@ -48,13 +113,24 @@
     Appearance:'Apparence', Language:'Langue', Playback:'Lecture', Downloads:'Téléchargements', History:'Historique',
     'Playback could not be started':'Impossible de démarrer la lecture',
     'Playback could not be started.':'Impossible de démarrer la lecture.',
-    'All streams are in use on this server.':'Tous les flux du serveur sont occupés. Réessaie dans un instant.',
+    
     'No playable sources found.':'Aucune source lisible trouvée.', 'Try again later.':'Réessaie plus tard.',
-    'YYYY':'AAAA'
+    'YYYY':'AAAA', 'Search by title':'Rechercher par titre', 'Search your library':'Rechercher dans la bibliothèque',
+    'Relevance':'Pertinence', 'All libraries':'Toutes les bibliothèques', 'Search by name':'Rechercher par nom',
+    'Clear search text':'Effacer la recherche', 'Choose library':'Choisir la bibliothèque', 'Library filter':'Filtrer par bibliothèque',
+    "Playback couldn't be started.":"Impossible de démarrer la lecture.", 'Search by title or person':'Rechercher un titre ou une personne',
+    'Connection':'Connexion', 'Buffer':'Mémoire tampon', 'Delivery':'Mode de lecture', 'Transcode':'Transcodage', 'Direct play':'Lecture directe',
+    'System':'Système','Dropped frames':'Images perdues', 'Resolution':'Résolution','Output':'Sortie', 'Bitrate':'Débit',
+    'Close playback info':'Fermer les infos de lecture', 'Watch later':'À voir plus tard', 'No results.':'Aucun résultat.',
+    'More options':'Plus d’options', 'Mark watched':'Marquer comme vu', 'Enable subtitles':'Activer les sous-titres',
+    'Release year':'Année de sortie','Most popular':'Les plus populaires', 'Sort order':'Ordre de tri', 'Release Date':'Date de sortie'
   }));
   function fr(s) {
+    if (/^All streams are in use on this server/i.test(s)) return capacityText();
+    if (/^Results for /.test(s)) return 'Résultats pour '+s.slice(12);
+    if (/^Searching for /.test(s)) return 'Recherche de '+s.slice(14);
+    if (/^\d+ results? for /.test(s)) return s.replace(/ result(s?) for /,' résultat$1 pour ');
     if (labels.has(s)) return labels.get(s);
-    if (/^All streams are in use on this server\b/i.test(s)) return labels.get('All streams are in use on this server.');
     if (/^Playback could not be started\b/i.test(s)) return 'Impossible de démarrer la lecture.';
     if (/^Search this library[.‥…]*$/i.test(s)) return 'Rechercher dans cette bibliothèque';
     if (/^Search (for |movies|shows|titles|across |your )/i.test(s)) return 'Rechercher un titre, une personne…';
@@ -86,6 +162,7 @@
     if (!el || !s || s.length>1100 || el.closest('script,style,textarea,[contenteditable=true],.remix-related,h1[aria-label]')) return;
     if (s.length>95 && !s.includes('(Director)') && !s.includes('(Producer)')) return;
     if (el.parentElement?.querySelector(':scope > a[href*="/title/"],:scope > a[href*="/person/"]') && !/^Play S/.test(s)) return;
+    if(/^All streams are in use on this server/i.test(s)) el.dataset.remixCapacity='1';
     const value=fr(s);
     if (value!==s) node.nodeValue=raw.replace(s,()=>value);
   }
@@ -134,6 +211,7 @@
       if (b) nearEnd.observe(b);
     }
     if (b) loadIfNear();
+    brand();
     renderRelated();
   }
   function schedule() {
@@ -148,9 +226,10 @@
   window.fetch=function(...args) {
     const result=send.apply(this,args);
     result.then(response=>{
-      if(!response.ok || !response.url) return;
+      if(!response.url) return;
       const u=new URL(response.url);
-      if(u.origin!==location.origin || u.pathname!==base+'v0/titles/'+titleID() || !titleID()) return;
+      if(u.origin===location.origin && u.pathname===base+'v0/playback') return playbackStatus(response);
+      if(!response.ok || u.origin!==location.origin || u.pathname!==base+'v0/titles/'+titleID() || !titleID()) return;
       const id=titleID();
       return response.clone().json().then(data=>{
         if(titleID()!==id || data.title?.id!==id || !Array.isArray(data.remixRelated)) return;
@@ -200,6 +279,7 @@
     document.documentElement.lang='fr';
     const style=document.createElement('style');
     style.textContent='.remix-related{padding:0 6%;min-width:0;color:inherit}.remix-related h2{font:600 clamp(21px,2.1vw,30px)/1.2 system-ui;margin:0 0 16px}.remix-track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 2px 12px;scrollbar-width:thin}.remix-track a{flex:0 0 clamp(118px,14vw,176px);scroll-snap-align:start;min-width:0;text-decoration:none;color:inherit;font:500 14px/1.35 system-ui}.remix-track img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:#222;margin-bottom:8px}.remix-track a:is(:hover,:focus-visible) img{outline:2px solid currentColor}.remix-track span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.remix-track small{opacity:.68}';
+    if(colors || label) style.textContent+=jellyStyle;
     document.head.append(style);
     translate(document.body);
     new MutationObserver(records=>{

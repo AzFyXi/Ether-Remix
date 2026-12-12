@@ -40,7 +40,7 @@ jobs:
 
           FROM build AS vela-test
           RUN CGO_ENABLED=0 GOEXPERIMENT=simd go test -count=1 -timeout 8m ./internal/frontends/vela ./internal/overlays && \
-              CGO_ENABLED=0 GOEXPERIMENT=simd go test -count=1 -timeout 4m -run 'TestPSE|TestVelaWindow|TestVelaLocalBadgeScope|^TestDecodeProbeSizeNVDEC$|^TestDecodeCapabilityGraphs$|^TestDecodeCapabilityPersistenceAndRecovery$' ./internal/experience ./internal/pse/localmedia ./internal/transcode
+              CGO_ENABLED=0 GOEXPERIMENT=simd go test -count=1 -timeout 4m -run 'TestRemixFrenchShell|TestPSE|TestVelaWindow|TestVelaLocalBadgeScope|^TestDecodeProbeSizeNVDEC$|^TestDecodeCapabilityGraphs$|^TestDecodeCapabilityPersistenceAndRecovery$' ./internal/experience ./internal/pse/localmedia ./internal/transcode ./internal/webclient
           EOF
           docker buildx build --platform linux/amd64 --target vela-test \
             -f "$RUNNER_TEMP/Dockerfile.vela" --build-arg VERSION="$VERSION" \

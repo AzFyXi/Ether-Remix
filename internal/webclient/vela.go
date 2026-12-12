@@ -446,7 +446,11 @@ const velaStartupIndicator = `<style>
 func patchVelaHTML(raw []byte, appName string, hasCustomIcon, iconIsSVG bool, basePath string) []byte {
 	out := raw
 	if os.Getenv("VELA_WEB_FR") == "1" {
-		out = bytes.Replace(out, []byte("</head>"), []byte(`<script src="/vela/remix-fr.js"></script></head>`), 1)
+		theme := ""
+		if os.Getenv("VELA_WEB_AURORA") == "1" { theme = "aurora" }
+		label := html.EscapeString(strings.TrimSpace(os.Getenv("VELA_WEB_LABEL")))
+		tag := `<script data-theme="`+theme+`" data-library="`+label+`" src="/vela/remix-fr.js"></script>`
+		out = bytes.Replace(out, []byte("</head>"), []byte(tag+"</head>"), 1)
 	}
 	// The release's Expo mount starts empty. Its first render removes
 	// the indicator through :empty, without a timer or a script.
