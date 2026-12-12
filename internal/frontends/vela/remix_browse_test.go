@@ -22,3 +22,13 @@ func TestRemixDefaultCatalogueTabs(t *testing.T) {
 		t.Fatal("owner settings must keep priority")
 	}
 }
+
+func TestRemixGenrePicker(t *testing.T) {
+	names := remixGenreNames([]frontend.Title{
+		{Genres: []string{"Drame", "Action", ""}},
+		{Genres: []string{"Drame", " Comédie "}},
+	})
+	if len(names) != 3 || names[0] != "Action" || names[1] != "Comédie" || names[2] != "Drame" {
+		t.Fatalf("unexpected genres: %v", names)
+	}
+}

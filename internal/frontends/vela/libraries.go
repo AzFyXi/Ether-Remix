@@ -1,7 +1,9 @@
 package vela
 
 import (
+	"context"
 	"net/http"
+	"time"
 	"net/url"
 	"slices"
 	"strconv"
@@ -280,9 +282,13 @@ func (i *instance) libraries(w http.ResponseWriter, r *http.Request) {
 	start := min(c.Offset, len(views))
 	end := min(start+limit(r), len(views))
 	items := []object{}
+	genreCtx, cancel := context.WithTimeout(i.host.Experience.NoProviderWait(r.Context()), 900*time.Millisecond)
+	defer cancel()
 	for _, view := range views[start:end] {
 		wire := i.offeredLibraryWire(view)
-		if !remixBrowser(view) {
+		if remixBrowser(view) {
+			i.remixGenres(r.WithContext(genreCtx), v, scope, view, wire)
+		} else {
 			i.addGenreNames(r, v, view, wire)
 		}
 		items = append(items, wire)
