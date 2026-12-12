@@ -73,6 +73,7 @@ func (i *instance) image(w http.ResponseWriter, r *http.Request) {
 		query.Set(name, strconv.Itoa(min(n, 4000)))
 	}
 	cloned := r.Clone(r.Context())
+	w = posterResponse(w, cloned, query)
 	u := *r.URL
 	u.RawQuery = query.Encode()
 	cloned.URL = &u

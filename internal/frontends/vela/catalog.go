@@ -351,6 +351,9 @@ func (i *instance) titlesWithUserData(r *http.Request, v *frontend.Viewer, token
 		state.IsFavorite = state.IsFavorite && showFavorites
 		item["watch"] = watchWire(state)
 		if a := art[t.Key]; a != nil {
+			if t.Type != frontend.TypeEpisode && t.Type != frontend.TypeSeason && !nonVideoMedia(t) {
+				rememberPosters(a, scores)
+			}
 			item["artwork"] = a
 		}
 		out = append(out, item)
