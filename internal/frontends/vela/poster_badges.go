@@ -91,6 +91,8 @@ func rememberPosters(art []object, rows []frontend.RatingScore) {
 			if !ok || secret == "" {
 				continue
 			}
+			// Distinguish the new artwork in existing clients' URL caches.
+			size["url"] = raw + "&vb=4"
 			key := sha256.Sum256([]byte(secret))
 			posterState.Lock()
 			slot := &posterState.scores[posterSlot(key, len(posterState.scores))]
@@ -108,6 +110,7 @@ type badgeWriter struct {
 }
 
 func posterResponse(w http.ResponseWriter, r *http.Request, q url.Values) http.ResponseWriter {
+	q.Del("vb")
 	if !posterOptIn || (r.Method != "GET" && r.Method != "HEAD") || q.Get("blur") == "1" || q.Get("format") != "" || r.Header.Get("Range") != "" {
 		return w
 	}

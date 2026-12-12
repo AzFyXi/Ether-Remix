@@ -16,7 +16,7 @@ func remixFolder(view frontend.View) bool {
 // Leave custom tabs, plugins and non-video libraries alone.
 func remixBrowser(view frontend.View) bool {
 	return os.Getenv("VELA_REMIX_LIBRARY") == "1" && view.PluginID == "" && view.KindKey == "" &&
-		len(view.Tabs) == 0 && len(view.HiddenBrowseTabs) == 0 &&
+		!view.TabsCustomized && len(view.HiddenBrowseTabs) == 0 &&
 		(view.Type == frontend.TypeMovie || view.Type == frontend.TypeShow || remixFolder(view))
 }
 

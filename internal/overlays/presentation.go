@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"github.com/braedonsaunders/ether/internal/frontend"
 	"math"
-	"os"
 	"strings"
 	"time"
 
@@ -35,10 +34,6 @@ func (s *Service) Inspect(ctx context.Context, u *core.User, t *core.Title) (Pre
 }
 
 func (s *Service) presentation(ctx context.Context, u *core.User, t *core.Title, cfg Settings) Presentation {
-	// Vela supplies its own cached badges. Keep all other layers and clients intact.
-	if core.LiveApp(ctx) == "vela" && os.Getenv("VELA_POSTER_BADGES") == "1" {
-		cfg.Ratings = false
-	}
 	out := Presentation{Labels: []string{}, Layers: []LayerReport{}}
 	var f Facts
 	if cfg.Enabled && (cfg.Status || cfg.Quality) {

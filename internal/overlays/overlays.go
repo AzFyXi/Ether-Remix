@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"github.com/braedonsaunders/ether/internal/artwork"
 	"github.com/braedonsaunders/ether/internal/contentrating"
 	"github.com/braedonsaunders/ether/internal/core"
@@ -513,6 +514,11 @@ func (s *Service) PosterSized(ctx context.Context, u *core.User, t *core.Title, 
 	}
 	if err != nil {
 		return nil, "", err
+	}
+	// Suppress the old score layer only when rendering Vela's final pixels.
+	// Keep descriptors identical at signing and at read authorization.
+	if core.LiveApp(ctx) == "vela" && os.Getenv("VELA_POSTER_BADGES") == "1" {
+		cfg.Ratings = false
 	}
 	labels := s.presentation(ctx, u, t, cfg).Labels
 	if len(labels) == 0 {
