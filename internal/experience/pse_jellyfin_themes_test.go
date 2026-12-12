@@ -396,3 +396,35 @@ func TestIndependentThemeCatalogueKeepsBrowseRowsAndParentalControls(t *testing.
 		t.Fatal("denied grant")
 	}
 }
+
+func TestPSEVelaThemeIncludesAuthorizedLocalMovies(t *testing.T) {
+	viewer := &core.User{ID: 18, AllowedLibraries: []core.LibraryID{5100, 5104}}
+	s := jellyfinThemeViewsFixture(t, viewer)
+	s.d.Protocol = "vela"
+	ctx := t.Context()
+	t.Setenv("VELA_REMIX_LIBRARY", "0")
+	hidden, err := s.Views(ctx, viewer)
+	if err != nil || len(hidden) != 0 {
+		t.Fatalf("opt-out: views=%v err=%v", hidden, err)
+	}
+	t.Setenv("VELA_REMIX_LIBRARY", "1")
+	visible, err := s.Views(ctx, viewer)
+	if err != nil || len(visible) != 1 || visible[0].ID != "5104" {
+		t.Fatalf("explicit library policy: views=%v err=%v", visible, err)
+	}
+	rows, err := s.PSEThemeRowViews(ctx, viewer, "5104")
+	if err != nil || len(rows) != 1 || rows[0].Type != core.TypeMovie {
+		t.Fatalf("local movie row: %+v, err = %v", rows, err)
+	}
+	for _, id := range []string{"5104", rows[0].ID} {
+		page, err := s.LibraryItems(ctx, viewer, core.Device{}, id, frontend.ItemQuery{})
+		if err != nil || len(page.Items) != 1 || page.Items[0].Key != core.LocalKey(100) {
+			t.Errorf("local movie in view %s: %+v, err = %v", id, page, err)
+		}
+	}
+	viewer.MaxContentRating = "PG"
+	page, err := s.LibraryItems(ctx, viewer, core.Device{}, "5104", frontend.ItemQuery{})
+	if err != nil || len(page.Items) != 0 {
+		t.Fatalf("unrated local movie exposed to child: %+v, err = %v", page, err)
+	}
+}

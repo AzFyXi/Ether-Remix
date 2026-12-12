@@ -214,6 +214,14 @@ func libraryWire(view frontend.View) object {
 			tabs = append(tabs, tab)
 		}
 	}
+	if remixBrowser(view) {
+		defaultSort, defaultDirection = "popularity", "desc"
+		tabs = []object{{"id": "library", "label": "Bibliothèque", "kind": "library", "sort": defaultSort, "direction": defaultDirection}}
+		if !remixFolder(view) {
+			tabs = append(tabs, object{"id": "recommended", "label": "Sélection", "kind": "recommended"},
+				object{"id": "collections", "label": "Collections", "kind": "collections"})
+		}
+	}
 	dateDisplay := "year"
 	if view.DateDisplay == "date" {
 		dateDisplay = "date"
@@ -274,7 +282,9 @@ func (i *instance) libraries(w http.ResponseWriter, r *http.Request) {
 	items := []object{}
 	for _, view := range views[start:end] {
 		wire := i.offeredLibraryWire(view)
-		i.addGenreNames(r, v, view, wire)
+		if !remixBrowser(view) {
+			i.addGenreNames(r, v, view, wire)
+		}
 		items = append(items, wire)
 	}
 	page := object{"items": items, "continuation": "exhausted"}
@@ -962,6 +972,10 @@ func (i *instance) libraryRows(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !noCursor(w, r) {
+		return
+	}
+	if remixBrowser(view) {
+		i.remixShelves(w, r, v, token, view)
 		return
 	}
 	sub := r.Clone(r.Context())

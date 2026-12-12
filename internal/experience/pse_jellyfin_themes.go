@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"log/slog"
+	"os"
 	"slices"
 	"strconv"
 
@@ -25,7 +26,7 @@ func (s *Service) pseJellyfinThemes(ctx context.Context, v *core.User) []pseJell
 }
 
 func (s *Service) pseJellyfinThemesFrom(ctx context.Context, v *core.User, themes frontend.PSEThemes) []pseJellyfinTheme {
-	if s.d.Protocol != "jellyfin" || themes == nil {
+	if (s.d.Protocol != "jellyfin" && (s.d.Protocol != "vela" || os.Getenv("VELA_REMIX_LIBRARY") != "1")) || themes == nil {
 		return nil
 	}
 	var out []pseJellyfinTheme
@@ -88,7 +89,7 @@ func (s *Service) pseJellyfinAppendThemeViews(ctx context.Context, v *core.User,
 }
 
 func (s *Service) pseJellyfinThemeViewID(viewID string) bool {
-	if s.d.Protocol != "jellyfin" {
+	if (s.d.Protocol != "jellyfin" && (s.d.Protocol != "vela" || os.Getenv("VELA_REMIX_LIBRARY") != "1")) {
 		return false
 	}
 	id, err := strconv.ParseInt(viewID, 10, 64)
@@ -290,7 +291,7 @@ func (s *Service) pseJellyfinThemeMembership(ctx context.Context, v *core.User, 
 // library. Other viewers retain the existing root semantics and can browse
 // themes separately by view ID.
 func (s *Service) pseJellyfinThemeOnly(ctx context.Context, v *core.User) (bool, error) {
-	if s.d.Protocol != "jellyfin" || !frontend.ThemeExplicit(v) {
+	if (s.d.Protocol != "jellyfin" && (s.d.Protocol != "vela" || os.Getenv("VELA_REMIX_LIBRARY") != "1")) || !frontend.ThemeExplicit(v) {
 		return false, nil
 	}
 	if s.d.PluginLibraries != nil {
