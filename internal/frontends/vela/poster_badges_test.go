@@ -57,3 +57,24 @@ func TestPosterBadges(t *testing.T) {
 	posterOptIn=false
 	if posterResponse(w,r,q)!=w { t.Fatal("flag must disable the feature") }
 }
+
+func TestNASBadgeCacheAndRatings(t *testing.T) {
+	old := imdbBadges
+	defer func() { imdbBadges = old }()
+	imdbBadges = true
+	scores := badgeScores([]frontend.RatingScore{{Source: "imdb", Value: 8.3, Scale: 10}, {Source: "tmdb", Value: 8, Scale: 10}})
+	if !scores.imdb || scores.tmdb != "IMDb 8,3" {
+		t.Fatal("IMDb and TMDB must stay distinct")
+	}
+	var src bytes.Buffer
+	if err := png.Encode(&src, image.NewRGBA(image.Rect(0, 0, 480, 720))); err != nil {
+		t.Fatal(err)
+	}
+	scores.hint = "NAS"
+	owner := badgeImage(src.Bytes(), scores, true)
+	scores.hint = "?"
+	guest := badgeImage(src.Bytes(), scores, true)
+	if len(owner) == 0 || len(guest) == 0 || bytes.Equal(owner, guest) {
+		t.Fatal("poster hint must participate in the cache key")
+	}
+}

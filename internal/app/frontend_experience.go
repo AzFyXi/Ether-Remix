@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strconv"
@@ -836,7 +837,7 @@ func (a *App) newSurfaceExperience(protocol core.Protocol, artwork ...frontend.A
 	if a.cfg != nil {
 		detail.enabled = func() bool { return a.cfg.Read().Personalize.MicroReasons }
 	}
-	scoped := &surfaceExperience{background: &a.background, Service: service, receipts: receipts, protocol: protocol, artwork: artworkSource, pluginLibs: deps.PluginLibraries, active: a.users.ActiveUser, rowViews: rowViews, revealDetail: func(viewer *core.Viewer, device core.Device, key core.RatingKey) {
+	scoped := &surfaceExperience{localBadgeDB: a.db, background: &a.background, Service: service, receipts: receipts, protocol: protocol, artwork: artworkSource, pluginLibs: deps.PluginLibraries, active: a.users.ActiveUser, rowViews: rowViews, revealDetail: func(viewer *core.Viewer, device core.Device, key core.RatingKey) {
 		if a.playback == nil || viewer == nil {
 			return
 		}
@@ -943,6 +944,7 @@ func (a *App) newSurfaceExperience(protocol core.Protocol, artwork ...frontend.A
 }
 
 type surfaceExperience struct {
+	localBadgeDB *sql.DB
 	background *appWork
 	*experience.Service
 	preloadArtworkTitles  func(context.Context, []core.RatingKey)

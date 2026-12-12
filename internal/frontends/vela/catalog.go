@@ -314,6 +314,7 @@ func (i *instance) titlesWithUserData(r *http.Request, v *frontend.Viewer, token
 	if source, ok := i.host.Experience.(frontend.CachedRatings); ok {
 		ratings = source.PageCachedRatings(r.Context(), v, ts)
 	}
+	local := i.localPosterHints(r, v, ts)
 	showNames := i.resolveShowNames(r, v, ts)
 	regions := i.preferredRatingRegions(r)
 	loud := i.pageLoudness(r, ts)
@@ -352,7 +353,7 @@ func (i *instance) titlesWithUserData(r *http.Request, v *frontend.Viewer, token
 		item["watch"] = watchWire(state)
 		if a := art[t.Key]; a != nil {
 			if t.Type != frontend.TypeEpisode && t.Type != frontend.TypeSeason && !nonVideoMedia(t) {
-				rememberPosters(a, scores)
+				rememberPosterHints(a, scores, local[t.Key])
 			}
 			item["artwork"] = a
 		}

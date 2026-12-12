@@ -38,7 +38,7 @@ jobs:
 
           FROM build AS vela-test
           RUN CGO_ENABLED=0 GOEXPERIMENT=simd go test -count=1 -timeout 8m ./internal/frontends/vela ./internal/overlays && \
-              CGO_ENABLED=0 GOEXPERIMENT=simd go test -count=1 -timeout 4m -run TestPSE ./internal/experience
+              CGO_ENABLED=0 GOEXPERIMENT=simd go test -count=1 -timeout 4m -run 'TestPSE|TestVelaLocalBadgeScope' ./internal/experience ./internal/pse/localmedia
           EOF
           docker buildx build --platform linux/amd64 --target vela-test \
             -f "$RUNNER_TEMP/Dockerfile.vela" --build-arg VERSION="$VERSION" \

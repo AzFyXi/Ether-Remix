@@ -1,10 +1,11 @@
-// Optional, Vela-only poster treatment. No database or external provider calls.
+// Vela-only poster rendering. The optional NAS indicator uses one bounded local index lookup per page.
 // Enabled with VELA_POSTER_BADGES=1. Original source and viewer policy still
 // flow through ImageGrants.Serve. Only complete responses can be decorated.
 package vela
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"image"
@@ -33,7 +34,38 @@ import (
 
 var posterOptIn = os.Getenv("VELA_POSTER_BADGES") == "1"
 
-type posterScores struct{ critic, tmdb string }
+var nasBadges = os.Getenv("VELA_NAS_BADGES") == "1"
+var imdbBadges = os.Getenv("VELA_IMDB_BADGES") == "1"
+
+type posterScores struct {
+	critic, tmdb, hint string
+	imdb bool
+}
+
+type localIndex interface {
+	VelaLocalBadges(context.Context, *frontend.Viewer, []frontend.Title) map[frontend.RatingKey]bool
+}
+
+func (i *instance) localPosterHints(r *http.Request, v *frontend.Viewer, ts []frontend.Title) map[frontend.RatingKey]string {
+	if !posterOptIn || !nasBadges || v == nil {
+		return nil
+	}
+	source, ok := i.host.Experience.(localIndex)
+	if !ok {
+		return nil
+	}
+	local := source.VelaLocalBadges(r.Context(), v, ts)
+	hints := make(map[frontend.RatingKey]string)
+	for _, t := range ts {
+		if t.Type == frontend.TypeMovie || t.Type == frontend.TypeShow {
+			hints[t.Key] = "?"
+			if local[t.Key] {
+				hints[t.Key] = "NAS"
+			}
+		}
+	}
+	return hints
+}
 type posterEntry struct {
 	scores posterScores
 	until  time.Time
@@ -68,17 +100,30 @@ func badgeScores(rows []frontend.RatingScore) posterScores {
 		case "tomatoes", "rt-critics":
 			s.critic = strconv.Itoa(p) + "%"
 		case "tmdb":
-			s.tmdb = fmt.Sprintf("%d,%d", p/10, p%10)
+			if !s.imdb {
+				s.tmdb = fmt.Sprintf("%d,%d", p/10, p%10)
+			}
+		case "imdb":
+			if imdbBadges && r.Value > 0 {
+				s.imdb = true
+				s.tmdb = fmt.Sprintf("IMDb %d,%d", p/10, p%10)
+			}
 		}
 	}
 	return s
 }
 
 func rememberPosters(art []object, rows []frontend.RatingScore) {
+	rememberPosterHints(art, rows, "")
+}
+
+func rememberPosterHints(art []object, rows []frontend.RatingScore, hint string) {
 	if !posterOptIn {
 		return
 	}
 	s := badgeScores(rows)
+	s.hint = hint
+	variant := sha256.Sum256([]byte(s.critic + "|" + s.tmdb + "|" + hint))
 	for _, a := range art {
 		if a["kind"] != frontend.ImagePoster {
 			continue
@@ -92,7 +137,7 @@ func rememberPosters(art []object, rows []frontend.RatingScore) {
 				continue
 			}
 			// Distinguish the new artwork in existing clients' URL caches.
-			size["url"] = raw + "&vb=4"
+			size["url"] = raw + fmt.Sprintf("&vb=6%x", variant[:5])
 			key := sha256.Sum256([]byte(secret))
 			posterState.Lock()
 			slot := &posterState.scores[posterSlot(key, len(posterState.scores))]
@@ -182,7 +227,7 @@ var badgeSlots = make(chan struct{}, 3)
 
 func badgeImage(p []byte, scores posterScores, cache bool) []byte {
 	digest := sha256.Sum256(p)
-	key := sha256.Sum256(append(digest[:], scores.critic+"|"+scores.tmdb...))
+	key := sha256.Sum256(append(digest[:], scores.critic+"|"+scores.tmdb+"|"+scores.hint...))
 	idx := posterSlot(key, len(posterState.rendered))
 	if cache {
 		posterState.Lock()
@@ -214,13 +259,31 @@ func badgeImage(p []byte, scores posterScores, cache bool) []byte {
 	y := canvas.Bounds().Max.Y - height - 2*gap
 	right := canvas.Bounds().Max.X - 2*gap
 	label := font.Drawer{Dst: canvas, Face: face}
-	width := 0
-	for _, s := range []string{scores.tmdb, scores.critic} {
-		width = max(width, label.MeasureString(s).Ceil()+height*3/2)
+	if scores.hint != "" {
+		left, top := 2*gap, 2*gap
+		end := left+label.MeasureString(scores.hint).Ceil()+4*gap
+		ink := color.RGBA{R: 253, G: 189, B: 74, A: 255}
+		if scores.hint == "NAS" {
+			ink = color.RGBA{R: 85, G: 239, B: 164, A: 255}
+		}
+		pill := image.NewUniform(color.RGBA{A: 220})
+		radius := height/4
+		for d := 0; d < height; d++ {
+			edge := max(0, radius-1-min(d, height-1-d))
+			inset := radius-int(math.Round(math.Sqrt(float64(radius*radius-edge*edge))))
+			draw.Draw(canvas, image.Rect(left+inset, top+d, end-inset, top+d+1), pill, image.Point{}, draw.Over)
+		}
+		label.Src = image.NewUniform(ink)
+		label.Dot = fixed.P(left+2*gap, top+height*3/4)
+		label.DrawString(scores.hint)
 	}
 	for i, s := range []string{scores.tmdb, scores.critic} {
 		if s == "" {
 			continue
+		}
+		width := label.MeasureString(s).Ceil()+height*3/2
+		if i == 0 && scores.imdb {
+			width = label.MeasureString(s).Ceil()+4*gap
 		}
 		left := right-width
 		r := max(2, height/5)
@@ -234,7 +297,9 @@ func badgeImage(p []byte, scores posterScores, cache bool) []byte {
 		if i == 1 {
 			txt = color.RGBA{255,255,255,255}
 		}
-		badgeSymbol(canvas, image.Rect(left+gap,y,left+gap+height,y+height), i==1)
+		if i != 0 || !scores.imdb {
+			badgeSymbol(canvas, image.Rect(left+gap,y,left+gap+height,y+height), i==1)
+		}
 		label.Src = image.NewUniform(txt)
 		label.Dot = fixed.P(right-2*gap-label.MeasureString(s).Ceil(),y+height*3/4)
 		label.DrawString(s)
