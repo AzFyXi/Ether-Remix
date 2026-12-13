@@ -23,6 +23,11 @@ func (s *surfaceExperience) VelaRecentLocal(ctx context.Context, v *core.Viewer)
 	return localmedia.RecentKeysForViewer(ctx, s.localBadgeDB, v.ID)
 }
 
+func (s *surfaceExperience) VelaVideoLabels(ctx context.Context, v *core.Viewer, key core.RatingKey) ([]string, bool) {
+	if s == nil || s.protocol != "vela" { return nil, false }
+	return localmedia.VideoLabels(ctx, s.localBadgeDB, v, key)
+}
+
 // Membership only. The caller must intersect with the viewer's library.
 func (s *surfaceExperience) VelaWatchKeys(ctx context.Context, v *core.Viewer) ([]core.RatingKey, error) {
 	if s == nil || s.protocol != "vela" || s.localBadgeDB == nil || v == nil || v.ID <= 0 {

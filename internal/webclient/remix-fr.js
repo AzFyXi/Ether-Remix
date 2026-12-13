@@ -437,7 +437,7 @@
       return response.clone().json().then(data=>{
         if(serial!==detailSerial || titleID()!==id || data.title?.id!==id) return;
         const requests=data.remixRequests?{series:data.remixRequests.series,call:requestClient(id,args)}:null;
-        current={id,items:Array.isArray(data.remixRelated)?data.remixRelated:[],requests,info:data.remixInfo,title:data.title.name};
+        current={id,kind:data.title.kind,local:data.title.remixLocal===true,headers:localHeaders(args),items:Array.isArray(data.remixRelated)?data.remixRelated:[],requests,info:data.remixInfo,title:data.title.name};
         schedule();
       });
     }).catch(()=>{});
@@ -532,6 +532,30 @@
     }
     return null;
   }
+  function showTechnical(content,detail){
+    if(!['movie','show','episode'].includes(detail.kind)) return;
+    let strip=content.querySelector('.remix-tech');
+    if(strip?.dataset.for===detail.id) return;
+    strip?.remove();
+    const anchor=actionBar(content)?.parent;
+    if(!anchor) return;
+    strip=document.createElement('div');strip.className='remix-tech';strip.dataset.for=detail.id;
+    anchor.before(strip);
+    const paint=(text,labels=[])=>{
+      strip.replaceChildren();
+      for(const value of [text,...labels]){
+        const tag=document.createElement('span');tag.textContent=value;strip.append(tag);
+      }
+    };
+    if(detail.kind==='show') return paint(detail.local?'Épisodes sur le NAS':'Disponibilité par épisode');
+    if(!detail.local && detail.kind!=='episode') return paint('Catalogue · flux à vérifier');
+    paint('Vérification du fichier…');
+    send.call(window,base+'v0/titles/'+encodeURIComponent(detail.id)+'/remix-tech',{headers:detail.headers,mode:'same-origin',cache:'no-store',redirect:'error'}).then(res=>res.ok?res.json():null).then(data=>{
+      if(!strip.isConnected || titleID()!==detail.id)return;
+      if(data?.available) paint('Fichier vérifié · NAS',data.labels||[]);
+      else paint('Disponibilité à vérifier');
+    }).catch(()=>paint('Vérification indisponible'));
+  }
   function renderRelated(){
     const id=titleID();
     if(current && current.id!==id) current=null;
@@ -543,6 +567,7 @@
     if(actions && !current.requests){actions.remove();actions=null;}
     const content=document.querySelector('section h1')?.closest('section')?.firstElementChild;
     if(!content || document.querySelector('section h1')?.textContent.trim()!==current.title?.trim()) return;
+    showTechnical(content,current);
     if(current.requests && !actions){
       const anchor=actionBar(content);
       if(!anchor) return;
@@ -619,6 +644,9 @@
     const style=document.createElement('style');
     style.textContent='.remix-related{padding:0 6%;min-width:0;color:inherit}.remix-related h2{font:600 clamp(21px,2.1vw,30px)/1.2 system-ui;margin:0 0 16px}.remix-track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 2px 12px;scrollbar-width:thin}.remix-track a{flex:0 0 clamp(118px,14vw,176px);scroll-snap-align:start;min-width:0;text-decoration:none;color:inherit;font:500 14px/1.35 system-ui}.remix-track img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:#222;margin-bottom:8px}.remix-track a:is(:hover,:focus-visible) img{outline:2px solid currentColor}.remix-track span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.remix-track small{opacity:.68}';
     style.textContent+=`
+      .remix-tech{display:flex;flex-flow:row wrap;gap:6px;max-width:100%;margin-bottom:10px}
+      .remix-tech span{padding:5px 9px;border-radius:6px;font:650 13px/1.2 system-ui;background:#1a2e47;color:#c1eaff;border:1px solid #68cafa4d}
+      .remix-tech span:first-child{color:#ebecff;background:#181f30dd;border-color:#ffffff30}
       .remix-hero-bar{flex-wrap:wrap!important;align-items:center!important}
       .remix-preview,.remix-trailer button{color:#fff;border:1px solid #ffffff50;border-radius:99px;background:#101b2cc9;cursor:pointer;padding:0 16px;min-height:44px;font:600 14px system-ui}
       .remix-preview:hover,.remix-preview:focus-visible,.remix-trailer button:hover{background:#324361;outline:2px solid #65caff}
