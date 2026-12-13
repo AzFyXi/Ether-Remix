@@ -14,3 +14,10 @@ func (s *surfaceExperience) VelaLocalBadges(ctx context.Context, v *core.Viewer,
 	}
 	return localmedia.IndexedForViewer(ctx, s.localBadgeDB, v.ID, titles)
 }
+
+func (s *surfaceExperience) VelaRecentLocal(ctx context.Context, v *core.Viewer) []core.RatingKey {
+	if s == nil || s.protocol != "vela" || v == nil {
+		return nil
+	}
+	return localmedia.RecentKeysForViewer(ctx, s.localBadgeDB, v.ID)
+}

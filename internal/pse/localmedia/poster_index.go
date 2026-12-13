@@ -64,3 +64,37 @@ func IndexedForViewer(ctx context.Context, db *sql.DB, viewer int64, titles []co
 	}
 	return found
 }
+
+// Recently modified videos, not row IDs (a rescan can rebuild the index).
+// Only return candidates. The surface must still check library membership.
+func RecentKeysForViewer(ctx context.Context, db *sql.DB, viewer int64) []core.RatingKey {
+	if db == nil || viewer <= 0 {
+		return nil
+	}
+	rows, err := db.QueryContext(ctx, "SELECT lf.title_key FROM pse_local_files lf JOIN pse_local_roots lr ON lr.id=lf.root_id "+
+		"WHERE lf.title_key>0 AND lf.kind='video' AND "+mediaaccess.Predicate("'local:'||lr.id", viewer)+
+		" ORDER BY lf.modified DESC, lf.id DESC LIMIT 300")
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []core.RatingKey
+	seen := map[core.RatingKey]bool{}
+	for len(out) < 60 && rows.Next() {
+		var k core.RatingKey
+		if rows.Scan(&k) != nil {
+			return nil
+		}
+		if k.Kind() == core.KindEpisode {
+			k = core.ShowKey(k.TMDB())
+		}
+		if !seen[k] && (k.Kind() == core.KindMovie || k.Kind() == core.KindShow) {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	if rows.Err() != nil {
+		return nil
+	}
+	return out
+}

@@ -774,9 +774,16 @@ func (i *instance) homeVisit(r *http.Request, v *frontend.Viewer, token string, 
 	if matched != nil {
 		markLandscapeRows(rows, *matched)
 	}
+	curated := frenchWeb() && placement == frontend.PlacementHome && r.PathValue("id") == ""
+	if curated && nasBadges && len(rows) < limit(r) {
+		rows = i.withRecentNAS(r, v, rows)
+	}
 	out, err := i.rowsToWire(r, v, token, rows, matched, excludedHeroes, useRowViews, rowItemLimit(r), sources...)
 	if err != nil {
 		return nil, false, err
+	}
+	if curated {
+		out = uniqueSelections(out)
 	}
 	for _, row := range out {
 		id, _ := row["id"].(string)
@@ -1017,6 +1024,9 @@ func (i *instance) rowWire(r *http.Request, v *frontend.Viewer, token string, ro
 		}
 	}
 
+	if frenchWeb() && imdbBadges {
+		entries = qualityEntries(row.Title, entries)
+	}
 	if len(excludedHeroes) > 0 {
 		omitted := map[string]bool{}
 		for _, id := range excludedHeroes {

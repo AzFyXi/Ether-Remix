@@ -160,6 +160,7 @@ func (i *instance) backfillShelves(r *http.Request, v *frontend.Viewer, token st
 					continue
 				}
 			}
+			row.Title, _ = shelf["name"].(string)
 			page, err := i.rowWire(r, v, token, row, cursor.Offset, cursor.Exclude, true)
 			if err != nil {
 				errs[n] = err
