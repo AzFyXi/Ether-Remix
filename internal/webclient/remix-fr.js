@@ -311,9 +311,7 @@
       if(img.loading==='lazy') img.loading='eager';
     }
   },{rootMargin:'160px 320px 260px 60px'});
-  // Vela chooses its first backdrop by width. Cover cropping can need far
-  // more pixels in a tall window. Keep that first paint, then refine only
-  // the visible slide using the same authorized image and its source bound.
+  // Size the visible layer by the cropped area, not just viewport width.
   function bannerWidth(w,h,dpr,nw,nh,sourceHeight,connection){
     if(!canWarm(connection) || !(w>0 && h>0 && nw>nh && nh>0 && sourceHeight>nh))return 0;
     const ratio=nw/nh, mobile=w<760;
@@ -333,8 +331,94 @@
     u.searchParams.set('w',String(width));
     return u.href;
   }
-  let bannerTask=null;
+  // Pick a single browser candidate before paint. Vela owns src, its
+  // cross-fade and lazy loading. A failed candidate falls back to src once.
   const refined=new WeakMap();
+  function posterURL(src,w,dpr,connection){
+    if(!canWarm(connection) || !(w>=200 || w*Math.min(3,dpr||1)>=360))return;
+    let u;
+    try{u=new URL(src,location.href);}catch{return;}
+    const q=u.searchParams;
+    if(u.origin!==location.origin || u.username || u.password || !u.pathname.startsWith(base+'v0/images/') ||
+       !q.has('vb') || q.has('blur') || q.getAll('w').length!==1 || q.getAll('h').length!==1 ||
+       !(Number(q.get('w'))>=160 && Number(q.get('w'))<780 && Number(q.get('h'))>=720))return;
+    q.set('w','780');q.set('h','1170');
+    return u.href;
+  }
+  function selectArt(img,url,cover){
+    const old=refined.get(img);
+    if(!url || old?.failed || old?.url===url || (!old && img.srcset))return;
+    if(old && Number(new URL(old.url).searchParams.get('w'))>=Number(new URL(url).searchParams.get('w')))return;
+    refined.set(img,{src:img.src,url});
+    if(cover){
+      img.fetchPriority='high';
+      // A cached native thumbnail can already be complete on insertion.
+      if(!old && img.currentSrc!==url)img.classList.add('remix-pending');
+    }
+    img.srcset=url+' 1x';
+    if(img.complete && img.naturalWidth && img.currentSrc===url)img.classList.remove('remix-pending');
+  }
+  function settleArt(img,failed){
+    const state=refined.get(img);
+    if(!state || state.failed || state.src!==img.src || img.srcset!==state.url+' 1x')return;
+    if(!failed && img.currentSrc!==state.url)return;
+    img.classList.remove('remix-pending');
+    if(failed){
+      state.failed=true;
+      img.removeAttribute('srcset');
+    }
+  }
+  function chooseArt(img){
+    const prev=refined.get(img);
+    if(prev && prev.src!==img.src){
+      if(img.srcset===prev.url+' 1x')img.removeAttribute('srcset');
+      img.classList.remove('remix-pending');
+      refined.delete(img);
+    }
+    if(!img.src || img.style.filter || !canWarm(navigator.connection))return;
+    if(img.src.includes('vb=')){
+      selectArt(img,posterURL(img.src,img.clientWidth,window.devicePixelRatio,navigator.connection),false);
+      return;
+    }
+    if(img.style.objectFit!=='cover' || img.style.position!=='absolute' ||
+       img.clientWidth<innerWidth*.62 || img.clientHeight<280)return;
+    const sheet=img.closest('section');
+    const layers=img.parentElement?.parentElement;
+    const hero=layers?.querySelector('img[style*="blur("]') && img.closest('main');
+    if(!sheet && !hero)return;
+    const surface=hero?layers.parentElement?.parentElement:sheet;
+    const grain=surface?.querySelector(':scope > [aria-hidden="true"][style*="opacity: 0.05"] img[src^="data:image/svg+xml"]');
+    if(grain && !grain.classList.contains('remix-grain'))grain.classList.add('remix-grain');
+    selectArt(img,bannerURL(img.src,img.clientWidth,img.clientHeight,window.devicePixelRatio,16,9,navigator.connection),true);
+    return hero;
+  }
+  // Keep only the next authorized backdrop warm within this login.
+  function slideURLs(heroes){
+    if(!Array.isArray(heroes))return [];
+    return heroes.slice(0,12).map(item=>{
+      const art=item?.title?.artwork?.find(a=>a.kind==='backdrop');
+      const raw=art?.sizes?.find(s=>s.url)?.url;
+      if(!raw)return;
+      try{
+        const u=new URL(raw,location.href);
+        if(u.origin===location.origin && !u.username && !u.password && u.pathname.startsWith(base+'v0/images/') &&
+           !u.searchParams.has('blur') && Number(u.searchParams.get('h'))>0 && Number(u.searchParams.get('w'))>0)return u;
+      }catch{}
+    });
+  }
+  function nextBanner(slides,src,w,h,dpr,connection){
+    if(!canWarm(connection) || !(slides?.length>1))return;
+    const index=slides.findIndex(u=>u && u.pathname===new URL(src).pathname);
+    if(index<0)return;
+    const next=slides[(index+1)%slides.length];
+    if(!next || next.pathname===slides[index].pathname)return;
+    const width=bannerWidth(w,h,dpr,16,9,Number(next.searchParams.get('h')),connection);
+    if(!width)return;
+    const url=new URL(next.href);
+    url.searchParams.set('w',String(width));
+    return url.href;
+  }
+  let bannerTask=null;
   function stopBanner(){
     if(!bannerTask)return;
     clearTimeout(bannerTask.timer);
@@ -342,59 +426,33 @@
     bannerTask=null;
   }
   function refineBanner(){
-    if(![base,base.slice(0,-1)].includes(location.pathname) || document.hidden)return stopBanner();
-    const images=document.querySelectorAll('main img[style*="object-fit: cover"]:not(.remix-backdrop)');
+    if(document.hidden)return stopBanner();
     let img;
-    for(const node of images){
-      if(node.style.filter || node.style.position!=='absolute' || node.clientWidth<innerWidth*.7)continue;
-      const layers=node.parentElement?.parentElement;
-      if(!layers?.querySelector('img[style*="blur("]'))continue;
-      // Target only the decorative noise mask on this backdrop, not its
-      // contrast gradients, text, blurred poster or any other SVG.
-      const surface=layers.parentElement?.parentElement;
-      const grain=surface?.querySelector(':scope > [aria-hidden="true"][style*="opacity: 0.05"] img[src^="data:image/svg+xml"]');
-      if(grain && !grain.classList.contains('remix-grain'))grain.classList.add('remix-grain');
-      img=node;
+    for(const node of document.querySelectorAll('main img[style*="object-fit: cover"], section img[style*="object-fit: cover"]')){
+      if(!node.src.includes('vb=') && chooseArt(node))img=node;
     }
-    if(!img || !img.complete || !img.naturalWidth)return stopBanner();
+    if(!img || !visit?.slides || ![base,base.slice(0,-1)].includes(location.pathname))return stopBanner();
     const box=img.getBoundingClientRect();
     if(box.bottom<=0 || box.top>=innerHeight)return stopBanner();
-    const src=img.src,old=refined.get(img);
-    const url=bannerURL(src,box.width,box.height,window.devicePixelRatio,img.naturalWidth,img.naturalHeight,navigator.connection);
-    if(!url || old?.url===url || old?.image?.naturalWidth>=Number(new URL(url).searchParams.get('w')))return stopBanner();
-    if(bannerTask?.node===img && bannerTask.url===url)return;
+    const url=nextBanner(visit.slides,img.src,img.clientWidth,img.clientHeight,window.devicePixelRatio,navigator.connection);
+    if(url && bannerTask?.url===url && bannerTask.session===visit)return;
     stopBanner();
-    const job={node:img,url};
-    bannerTask=job;
-    // Ignore slides passed during rapid keyboard/touch navigation.
-    job.timer=setTimeout(async()=>{
-      if(bannerTask!==job || !img.isConnected || img.src!==src || document.hidden || !canWarm(navigator.connection))return stopBanner();
-      const hd=new Image();
-      job.image=hd;
-      hd.alt='';hd.className='remix-backdrop';hd.setAttribute('aria-hidden','true');
-      hd.decoding='async';hd.fetchPriority='low';hd.src=url;
-      try{
-        await hd.decode();
-        if(bannerTask!==job || !img.isConnected || img.src!==src || document.hidden)return;
-        if(hd.naturalWidth<=img.naturalWidth || hd.naturalHeight<=img.naturalHeight)return;
-        hd.style.objectPosition=getComputedStyle(img).objectPosition;
-        old?.image?.remove();
-        img.after(hd);
-        refined.set(img,{url,image:hd});
-      }catch{
-        // The native picture stays visible on slow links and expired grants.
-      }finally{
-        if(bannerTask===job){
-          bannerTask=null;
-          if(refined.get(img)?.url!==url)refined.set(img,{url,image:old?.image});
-        }
-      }
-    },320);
+    if(!url || !img.complete || !img.naturalWidth)return;
+    const task=bannerTask={url,session:visit,src:img.src};
+    task.timer=setTimeout(()=>{
+      if(task!==bannerTask || visit!==task.session || !img.isConnected || img.src!==task.src ||
+         document.hidden || !canWarm(navigator.connection) || img.getBoundingClientRect().bottom<=0)return stopBanner();
+      const next=task.image=new Image();
+      next.decoding='async';next.fetchPriority='low';next.src=url;
+      next.decode().catch(()=>{});
+    },450);
   }
   const observedArt=new WeakMap();
   function watchArt(root){
-    if(!root || root.nodeType!==1 || !canWarm(navigator.connection))return;
+    if(!root || root.nodeType!==1)return;
     const see=img=>{
+      chooseArt(img);
+      if(!canWarm(navigator.connection))return;
       const path=img.getAttribute('src');
       if(!path || img.complete || observedArt.get(img)===path)return;
       let u;
@@ -734,10 +792,17 @@
     }else if(local && !path.pathname.startsWith(base+'v0/images/')){
       bindVisit(localHeaders(args));
     }
-    const result=send.apply(this,args);
+    const active=visit, result=send.apply(this,args);
     result.then(response=>{
       if(!response.url) return;
-      // The signed-in page may be restored from a validated HTTP 304.
+      if(active && active===visit && local && path.pathname===base+'v0/bootstrap' &&
+         response.url===path.href && response.ok && canWarm(navigator.connection)){
+        return response.clone().json().then(data=>{
+          if(visit!==active)return;
+          active.slides=slideURLs(data.heroes);
+          schedule();
+        });
+      }
       const u=new URL(response.url);
       if(u.origin===location.origin && u.pathname===base+'v0/playback') return playbackStatus(response);
       if(!response.ok || u.origin!==location.origin || u.pathname!==base+'v0/titles/'+titleID() || !titleID()) return;
@@ -985,9 +1050,7 @@
       .remix-tech span:first-child{color:#ebecff;background:#181f30dd;border-color:#ffffff30}
       .remix-hero-bar{flex-wrap:wrap!important;align-items:center!important}
       .remix-grain{display:none!important}
-      .remix-backdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
-      @media(prefers-reduced-motion:no-preference){.remix-backdrop{animation:remix-focus .2s ease-out}}
-      @keyframes remix-focus{from{opacity:0}to{opacity:1}}
+      .remix-pending{visibility:hidden!important}
       .remix-detail-bar{align-items:center!important}
       .remix-hero-bar>div:has(>a),.remix-detail-bar>div:has(>a,>button[aria-label]):not(.remix-actions),.remix-preview{
         box-sizing:border-box!important;height:44px!important;min-height:44px!important;max-height:44px!important;padding-block:0!important
@@ -1035,8 +1098,7 @@
       for(const m of records){
         if(!m.target.isConnected) continue;
         if(m.type==='attributes' && m.attributeName==='src'){
-          const old=refined.get(m.target);
-          if(old){old.image?.remove();refined.delete(m.target);}
+          // watchArt also resets candidates when Vela recycles a node.
           if(m.target.style.objectFit==='cover')changed=true;
           watchArt(m.target);
         }
@@ -1067,7 +1129,11 @@
     window.addEventListener('pageshow',schedule);
     window.addEventListener('resize',schedule,{passive:true});
     document.addEventListener('visibilitychange',()=>document.hidden?stopBanner():schedule());
-    document.addEventListener('load',e=>{if(e.target?.style?.objectFit==='cover')schedule();},true);
+    document.addEventListener('error',e=>settleArt(e.target,true),true);
+    document.addEventListener('load',e=>{
+      settleArt(e.target,false);
+      if(e.target?.style?.objectFit==='cover')schedule();
+    },true);
     document.addEventListener('scroll',()=>{if(observed) schedule();},{capture:true,passive:true});
     schedule();
   }

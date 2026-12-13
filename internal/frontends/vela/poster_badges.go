@@ -138,7 +138,7 @@ func rememberPosterHints(art []object, rows []frontend.RatingScore, hint string)
 				continue
 			}
 			// Distinguish the new artwork in existing clients' URL caches.
-			size["url"] = raw + fmt.Sprintf("&vb=6%x", variant[:5])
+			size["url"] = raw + fmt.Sprintf("&vb=7%x", variant[:5])
 			key := sha256.Sum256([]byte(secret))
 			posterState.Lock()
 			slot := &posterState.scores[posterSlot(key, len(posterState.scores))]
@@ -169,9 +169,9 @@ func posterResponse(w http.ResponseWriter, r *http.Request, q url.Values) http.R
 	}
 	width, _ := strconv.Atoi(q.Get("w"))
 	height, _ := strconv.Atoi(q.Get("h"))
-	if width >= 160 && width < 440 && (height == 0 || 10*height >= 13*width) {
-		q.Set("w", "480")
-		q.Set("h", "720")
+	if width >= 160 && width < 500 && (height == 0 || 10*height >= 13*width) {
+		q.Set("w", "500")
+		q.Set("h", "750")
 	} else if width < 160 || width > 900 {
 		return w
 	}

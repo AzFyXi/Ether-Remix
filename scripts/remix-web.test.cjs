@@ -25,7 +25,7 @@ function setup(){
     return {ok:true,json:async()=>({state:'pending'})};
   }};
   const scope={window,document,URL,AbortSignal,requestAnimationFrame:()=>{},Headers,location,crypto:require('node:crypto').webcrypto,IntersectionObserver:class{},Option:class{}};
-  vm.runInNewContext(script.replace('  function boot(){','  window.api={bannerURL,bannerWidth,libraryCount,session:s=>{visit=s},countTarget,countText,trailerID,document,detail:data=>{current=data},renderRelated,bindVisit,canWarm,previewURL,requestClient,requestActions,fr,pageName};function boot(){'),scope);
+  vm.runInNewContext(script.replace('  function boot(){','  window.api={selectArt,settleArt,posterURL,slideURLs,nextBanner,bannerURL,bannerWidth,libraryCount,session:s=>{visit=s},countTarget,countText,trailerID,document,detail:data=>{current=data},renderRelated,bindVisit,canWarm,previewURL,requestClient,requestActions,fr,pageName};function boot(){'),scope);
   return {...window.api,calls,location};
 }
 
@@ -233,6 +233,48 @@ test('A late playback toolbar gets one technical probe, cancelled by navigation'
   location.pathname='/vela/title/'+id;ready=true;
   renderRelated();
   assert.equal(calls.length,1);
+});
+
+test('Posters use the larger bucket only on large cards or dense displays',()=>{
+  const {posterURL}=setup(),src='/vela/v0/images/abc?h=750&w=214&vb=7test';
+  assert.equal(posterURL(src,112,3),undefined);
+  assert.equal(posterURL(src,150,1),undefined);
+  for(const [w,dpr] of [[150,3],[203,1]]){
+    assert.equal(posterURL(src,w,dpr),'https://test.invalid/vela/v0/images/abc?h=1170&w=780&vb=7test');
+    assert.equal(posterURL(src,w,dpr,{saveData:true}),undefined);
+    assert.equal(posterURL('https://other.invalid'+src,w,dpr),undefined);
+    assert.equal(posterURL(src.split('&vb')[0],w,dpr),undefined);
+  }
+});
+test('Backdrops select one candidate before load, fail once and preserve native sources',()=>{
+  const {selectArt,settleArt,bannerURL}=setup(),src='https://test.invalid/vela/v0/images/a?h=2160&w=960';
+  const img={src,classList:new Set(),removeAttribute(k){delete this[k]}};
+  img.classList.remove=img.classList.delete;
+  const url=bannerURL(src,390,734,1,16,9);
+  assert.match(url,/w=1600$/);
+  selectArt(img,url,true);
+  assert.equal(img.srcset,url+' 1x');
+  assert.equal(img.classList.size,1);
+  img.currentSrc=src;settleArt(img,false);
+  assert.equal(img.classList.size,1);
+  img.currentSrc=url;settleArt(img,false);
+  assert.equal(img.classList.size,0);
+  settleArt(img,true);selectArt(img,url,true);
+  assert.equal(img.srcset,undefined);
+  assert.equal(img.src,src);
+  const own={src,srcset:'native 1x'};
+  selectArt(own,url,true);
+  assert.equal(own.srcset,'native 1x');
+});
+test('Look ahead by one slide only, retaining the signed path and source bound',()=>{
+  const {slideURLs,nextBanner}=setup(),hero=url=>({title:{artwork:[{kind:'backdrop',sizes:[{url}]}]}});
+  const a='https://test.invalid/vela/v0/images/a?h=2160&w=3840',b=a.replace('a?h=2160','b?h=1080');
+  const slides=slideURLs([hero(a),hero(b)]);
+  assert.equal(nextBanner(slides,a,1405,1018,1),b.replace('3840','1920'));
+  assert.equal(nextBanner(slides,b,1405,1018,1),a.replace('3840','2560'));
+  assert.equal(nextBanner(slides,b,1405,1018,1,{effectiveType:'3g'}),undefined);
+  assert.equal(nextBanner(slideURLs([hero(a),hero(b.replace('test.','external.'))]),a,1405,1018,1),undefined);
+  assert.equal(nextBanner(slides,b.replace('b?','x?'),1405,1018,1),undefined);
 });
 
 test('French sign-in keeps the selected server name and address',()=>{

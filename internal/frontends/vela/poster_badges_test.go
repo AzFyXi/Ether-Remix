@@ -33,7 +33,7 @@ func TestPosterBadges(t *testing.T) {
 	w:=httptest.NewRecorder()
 	q:=r.URL.Query()
 	out:=posterResponse(w,r,q)
-	if out==w || q.Get("w")!="480" || q.Get("h")!="720" { t.Fatal("wrong variant") }
+	if out==w || q.Get("w")!="500" || q.Get("h")!="750" { t.Fatal("wrong variant") }
 	var src bytes.Buffer
 	if err:=png.Encode(&src,image.NewRGBA(image.Rect(0,0,480,720))); err!=nil { t.Fatal(err) }
 	out.Header().Set("Content-Type","image/png")
