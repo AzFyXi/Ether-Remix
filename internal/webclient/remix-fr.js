@@ -386,8 +386,11 @@
     const layers=img.parentElement?.parentElement;
     const hero=layers?.querySelector('img[style*="blur("]') && img.closest('main');
     if(!sheet && !hero)return;
-    const surface=hero?layers.parentElement?.parentElement:sheet;
-    const grain=surface?.querySelector(':scope > [aria-hidden="true"][style*="opacity: 0.05"] img[src^="data:image/svg+xml"]');
+    // Sheets nest their decorative texture several layers below section.
+    // Scope it to the active backdrop, preserving the contrast gradients.
+    const texture='[aria-hidden="true"][style*="opacity: 0.05"] img[src^="data:image/svg+xml"]';
+    const grain=hero?layers.parentElement?.parentElement?.querySelector(':scope > '+texture):
+      img.closest('[aria-hidden="true"]')?.parentElement?.parentElement?.querySelector(':scope > '+texture);
     if(grain && !grain.classList.contains('remix-grain'))grain.classList.add('remix-grain');
     selectArt(img,bannerURL(img.src,img.clientWidth,img.clientHeight,window.devicePixelRatio,16,9,navigator.connection),true);
     return hero;
@@ -428,8 +431,9 @@
   function refineBanner(){
     if(document.hidden)return stopBanner();
     let img;
-    for(const node of document.querySelectorAll('main img[style*="object-fit: cover"], section img[style*="object-fit: cover"]')){
-      if(!node.src.includes('vb=') && chooseArt(node))img=node;
+    const backdrop='img[style*="object-fit: cover"]:not([src*="vb="])';
+    for(const node of document.querySelectorAll('main '+backdrop+', section '+backdrop)){
+      if(chooseArt(node))img=node;
     }
     if(!img || !visit?.slides || ![base,base.slice(0,-1)].includes(location.pathname))return stopBanner();
     const box=img.getBoundingClientRect();
@@ -1132,7 +1136,8 @@
     document.addEventListener('error',e=>settleArt(e.target,true),true);
     document.addEventListener('load',e=>{
       settleArt(e.target,false);
-      if(e.target?.style?.objectFit==='cover')schedule();
+      // Poster completion needs no full page pass, even in a long grid.
+      if(e.target?.style?.objectFit==='cover' && !e.target.src?.includes('vb='))schedule();
     },true);
     document.addEventListener('scroll',()=>{if(observed) schedule();},{capture:true,passive:true});
     schedule();
