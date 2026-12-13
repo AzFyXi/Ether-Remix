@@ -16,6 +16,7 @@ func (i *instance) remixVisit(w http.ResponseWriter, r *http.Request) {
 	v, token, err := i.viewer(r)
 	if err != nil { fail(w,err,r); return }
 	out := object{"mine": requestAccount(v.ID)>0 && seerrBase()!="", "preview": i.previewAvailable()}
+	out["clientTrailers"] = i.trailerPlaybackMode() == trailerPlaybackClient
 	id := r.URL.Query().Get("title")
 	k, err := ids.ParseRatingKeyGUID(id)
 	signer, ok := i.host.ImageGrants.(frontend.ImagePageSigner)

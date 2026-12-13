@@ -188,9 +188,17 @@
   }));
   function pageName(title,name){
     if(!name) return title;
-    return title.replace(/(^| [–—-] )(Ether|Vela)$/i,(_,separator)=>separator+name);
+    return title.replace(/^Sign in(?= [–—-] )/,'Connexion').replace(/(^| [–—-] )(Ether|Vela)$/i,(_,separator)=>separator+name);
   }
   function fr(s) {
+    if(s==='Pick up where you left off.') return 'Reprends là où tu en étais.';
+    if(s==='Sign-in required') return 'Connexion requise';
+    if(s.endsWith(' · Signed out')) return s.replace(/ · Signed out$/,' · Déconnecté');
+    if(s==='Sign in to') return 'Connexion à';
+    if(s==='Use a code') return 'Utiliser un code';
+    if(s==='Use a different server') return 'Changer de serveur';
+    if(s.startsWith('Sign in to ')) return s.replace(/^Sign in to /,'Connexion à ').replace(', Ether server ·',', Serveur Ether ·');
+    if(s.startsWith('Ether server · ')) return s.replace(/^Ether server/,'Serveur Ether');
     if(s==='Featured titles') return 'À la une';
     if(s==='More destinations') return 'Autres rubriques';
     if(s==='Nothing matches these filters') return 'Aucun titre à afficher';
@@ -242,7 +250,8 @@
   // Never translate title cards, descriptions, form values or the name of a person.
   function translateText(node) {
     const raw = node.nodeValue, s=raw.trim(), el=node.parentElement;
-    if (!el || !s || s.length>1100 || el.closest('script,style,textarea,[contenteditable=true],.remix-related,h1[aria-label]')) return;
+    if (!el || !s || s.length>1100 || el.closest('script,style,textarea,[contenteditable=true],.remix-related')) return;
+    if(el.closest('h1[aria-label]') && location.pathname!==base+'sign-in') return;
     if (s.length>95 && !s.includes('(Director)') && !s.includes('(Producer)')) return;
     if (el.parentElement?.querySelector(':scope > a[href*="/title/"],:scope > a[href*="/person/"]') && !/^Play S/.test(s)) return;
     if(/^All streams are in use on this server/i.test(s)) el.dataset.remixCapacity='1';
@@ -336,7 +345,7 @@
 
   // Only inspect the optional suggestions in successful, same-origin detail
   // responses. No request modification. Never retain a list across profiles.
-  let current=null,detailSerial=0;
+  let current=null,pendingTech=null,detailSerial=0;
   const titleID=()=>location.pathname.startsWith(base+'title/') ? location.pathname.slice((base+'title/').length).split('/')[0] : '';
   // Bind the banner to the current authenticated bootstrap only.
   let visit=null,visitNumber=0,previewBox=null;
@@ -350,6 +359,14 @@
     if(grant?.purpose!=='preview' || !grant.sessionId || typeof grant.url!=='string') return '';
     const url=new URL(grant.url,location.origin);
     return url.origin===location.origin && url.pathname.startsWith('/sessions/media/') ? url.href : '';
+  }
+  function trailerID(items){
+    if(!Array.isArray(items))return '';
+    for(const entry of items){
+      const p=entry?.clientPlayback;
+      if(entry?.kind==='trailer' && p?.provider==='youtube' && typeof p.videoId==='string' && /^[a-zA-Z0-9_-]{11}$/.test(p.videoId))return p.videoId;
+    }
+    return '';
   }
   function closePreview(){
     if(previewBox?.open) previewBox.close();
@@ -374,6 +391,38 @@
       if(!res.ok) throw Error('preview');
       return res.json();
     };
+    // Resolve only the authenticated title's own trailers on explicit intent.
+    // No third-party resource is loaded until the viewer confirms the provider.
+    async function offerClientTrailer(){
+      if(!active.clientTrailers || visit!==active)return false;
+      for(let attempt=0;attempt<3;attempt++){
+        if(!modal.open || visit!==active)return true;
+        const data=await call(base+'v0/titles/'+id+'/extras');
+        if(!modal.open || visit!==active)return true;
+        const key=trailerID(data.items);
+        if(key){
+          status.textContent='La lecture connectera cet appareil à YouTube.';
+          const play=document.createElement('button');
+          play.className='remix-client-play';play.textContent='Lire avec YouTube';
+          play.onclick=()=>{
+            if(!modal.open || visit!==active || !play.isConnected)return;
+            const frame=document.createElement('iframe');
+            frame.title='Bande-annonce · '+name;frame.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';
+            frame.allowFullscreen=true;frame.referrerPolicy='strict-origin';
+            frame.src='https://www.youtube-nocookie.com/embed/'+key+'?autoplay=1&rel=0&hl=fr&playsinline=1';
+            const link=document.createElement('a');
+            link.target='_blank';link.rel='noopener noreferrer';link.textContent='Ouvrir sur YouTube ↗';
+            link.href='https://www.youtube.com/watch?v='+key;
+            status.remove();play.replaceWith(frame,link);
+          };
+          modal.append(play);play.focus();
+          return true;
+        }
+        if(!data.pending?.length || attempt===2)return false;
+        await new Promise(resolve=>setTimeout(resolve,2000));
+      }
+      return false;
+    }
     let grant,video;
     const stop=()=>{
       if(!grant?.sessionId) return;
@@ -395,6 +444,8 @@
     };
     try{
       const client={device:{id:headers.get('x-vela-device-id'),platform:'web'},protocolVersions:[0],containers:['mp4'],videoCodecs:['h264'],audioCodecs:['aac'],maxHeight:1080};
+      if(await offerClientTrailer().catch(()=>false))return;
+      if(!modal.open || (active.clientTrailers && visit!==active))return;
       if(!active.preview || !client.device.id) return unavailable();
       let reply=await call(endpoint,{client});
       const deadline=Date.now()+22000;
@@ -522,6 +573,7 @@
     if(visit===session){
       session.mine=data.mine===true;
       session.preview=data.preview===true;
+      session.clientTrailers=data.clientTrailers===true;
       schedule();
     }
     return data;
@@ -530,6 +582,7 @@
     if(!headers.has('authorization') || !headers.has('x-vela-device-id'))return;
     if(visit && headers.get('authorization')===visit.headers.get('authorization') && headers.get('x-vela-device-id')===visit.headers.get('x-vela-device-id'))return;
     closePreview();if(tracking?.open)tracking.close();
+    pendingTech=null;
     visit={n:++visitNumber,headers,heroes:new Map(),mine:false,preview:false};
     getVisitInfo(visit,'').catch(()=>{});
     schedule();
@@ -539,7 +592,8 @@
     const path=new URL(args[0]?.url||args[0],location.href);
     const local=path.origin===location.origin && path.pathname.startsWith(base+'v0/');
     if(local && path.pathname.startsWith(base+'v0/auth/')){
-      visit=null;closePreview();if(tracking?.open)tracking.close();schedule();
+      visit=null;current=null;pendingTech=null;detailSerial++;
+      closePreview();if(tracking?.open)tracking.close();schedule();
     }else if(local && !path.pathname.startsWith(base+'v0/images/')){
       bindVisit(localHeaders(args));
     }
@@ -650,12 +704,11 @@
     }
     return null;
   }
-  function showTechnical(content,detail){
+  function showTechnical(content,detail,anchor){
     if(!['movie','show','episode'].includes(detail.kind)) return;
     let strip=content.querySelector('.remix-tech');
     if(strip?.dataset.for===detail.id) return;
     strip?.remove();
-    const anchor=actionBar(content)?.parent;
     if(!anchor) return;
     strip=document.createElement('div');strip.className='remix-tech';strip.dataset.for=detail.id;
     anchor.before(strip);
@@ -677,6 +730,21 @@
   function renderRelated(){
     const id=titleID();
     if(current && current.id!==id) current=null;
+    if(pendingTech && pendingTech.id!==id) pendingTech=null;
+    // The title and credits sometimes precede the player controls. Retry
+    // on DOM changes without delaying the recommendations or probing twice.
+    if(current || pendingTech){
+      const heading=document.querySelector('section h1');
+      const detail=current||pendingTech;
+      const body=heading?.closest('section')?.firstElementChild;
+      if(body && heading.textContent.trim()===detail.title?.trim()){
+        const anchor=actionBar(body)?.parent;
+        if(anchor){
+          pendingTech=null;
+          showTechnical(body,detail,anchor);
+        }else pendingTech=detail;
+      }
+    }
     let existing=document.querySelector('.remix-related');
     if(existing && existing.dataset.for!==id) {existing.remove();existing=null;}
     let actions=document.querySelector('.remix-actions');
@@ -685,7 +753,6 @@
     if(actions && !current.requests){actions.remove();actions=null;}
     const content=document.querySelector('section h1')?.closest('section')?.firstElementChild;
     if(!content || document.querySelector('section h1')?.textContent.trim()!==current.title?.trim()) return;
-    showTechnical(content,current);
     if(current.requests && !actions){
       const anchor=actionBar(content);
       if(!anchor) return;
@@ -789,6 +856,8 @@
       .remix-trailer video{width:100%;max-height:70vh;display:block;margin-top:12px}
       .remix-trailer strong{display:inline-block;max-width:70%;padding-top:8px}
       .remix-trailer button{float:right}
+      .remix-trailer .remix-client-play{float:none;background:linear-gradient(115deg,#c785e0,#40c4ff);color:#071322}
+      .remix-trailer iframe{display:block;width:100%;aspect-ratio:16/9;border:0;margin:18px auto 10px;border-radius:12px;max-height:65vh}
       .remix-trailer a{color:#7ed7ff}
       @media(max-width:700px){.remix-has-logo>h1{min-height:58px}.remix-preview{font-size:13px;padding:0 12px}}
       .remix-actions{display:flex;flex-flow:row wrap;align-items:center;gap:10px;max-width:100%;font:500 14px/1.35 system-ui}

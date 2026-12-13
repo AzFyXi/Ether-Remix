@@ -25,7 +25,7 @@ function setup(){
     return {ok:true,json:async()=>({state:'pending'})};
   }};
   const scope={window,document,URL,AbortSignal,requestAnimationFrame:()=>{},Headers,location,crypto:require('node:crypto').webcrypto,IntersectionObserver:class{},Option:class{}};
-  vm.runInNewContext(script.replace('  function boot(){','  window.api={bindVisit,canWarm,previewURL,requestClient,requestActions,fr,pageName};function boot(){'),scope);
+  vm.runInNewContext(script.replace('  function boot(){','  window.api={trailerID,document,detail:data=>{current=data},renderRelated,bindVisit,canWarm,previewURL,requestClient,requestActions,fr,pageName};function boot(){'),scope);
   return {...window.api,calls,location};
 }
 
@@ -95,6 +95,16 @@ test('Bootstrap revalidation needs no JSON clone and only binds one visit per lo
   assert.equal(calls[0].options.cache,'no-store');
 });
 
+test('Client trailers only accept a provider ID, never an arbitrary embed URL',()=>{
+  const {trailerID}=setup();
+  const trailer={kind:'trailer',clientPlayback:{provider:'youtube',videoId:'a_bc-de9876',embedUrl:'https://test.invalid/'}};
+  assert.equal(trailerID([null,trailer]),'a_bc-de9876');
+  assert.equal(trailerID([{...trailer,kind:'featurette'}]),'');
+  trailer.clientPlayback.videoId='../../video';
+  assert.equal(trailerID([trailer]),'');
+  assert.equal(trailerID(null),'');
+});
+
 test('Only same-origin trailer grants may play',()=>{
   const {previewURL}=setup(),g={purpose:'preview',sessionId:'s',url:'/sessions/media/ok'};
   assert.equal(previewURL(g),'https://test.invalid/sessions/media/ok');
@@ -116,6 +126,40 @@ test('Private title suffix and empty lists respect the active view',()=>{
   assert.match(fr(help),/marque-page/);
   location.href=location.href.replace('saved','liked');
   assert.match(fr(help),/cœur/);
+});
+
+test('A late playback toolbar gets one technical probe, cancelled by navigation',()=>{
+  const {document,detail,renderRelated,calls,location}=setup();
+  let ready=false,strip=null;
+  const content={querySelector:s=>s==='.remix-tech'?strip:ready?{parentElement:bar}:null};
+  const bar={parentElement:content,before:x=>{strip=x},querySelector:()=>({parentElement:bar})};
+  const heading={textContent:'Film',closest:()=>({firstElementChild:content})};
+  document.querySelector=s=>s==='section h1'?heading:null;
+  const movie={kind:'movie',local:true,id,items:[],title:'Film'};
+  detail(movie);
+  renderRelated();
+  assert.equal(calls.length,0);
+  ready=true;
+  renderRelated();
+  renderRelated();
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].url,'/vela/v0/titles/'+id+'/remix-tech');
+  strip=null;ready=false;
+  detail(movie);
+  renderRelated();
+  location.pathname='/vela/';
+  renderRelated();
+  location.pathname='/vela/title/'+id;ready=true;
+  renderRelated();
+  assert.equal(calls.length,1);
+});
+
+test('French sign-in keeps the selected server name and address',()=>{
+  const {fr,pageName}=setup();
+  assert.equal(fr('Sign in to Ether, Ether server · test.invalid'),'Connexion à Ether, Serveur Ether · test.invalid');
+  assert.equal(fr('Cinéma · Signed out'),'Cinéma · Déconnecté');
+  assert.equal(fr('Use a code'),'Utiliser un code');
+  assert.equal(pageName('Sign in – Vela','Jellyfin'),'Connexion – Jellyfin');
 });
 
 test('The request button follows Play in its toolbar',()=>{
