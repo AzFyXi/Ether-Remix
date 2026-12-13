@@ -1275,8 +1275,8 @@ func (i *instance) detail(w http.ResponseWriter, r *http.Request) {
 	}
 	i.warmDetail(r, v, d)
 	if frenchWeb() && !d.Title.Key.IsPluginKey() && (d.Title.Type == frontend.TypeMovie || d.Title.Type == frontend.TypeShow) {
-		if links := remixRequests(d.Title, ts[0]["remixLocal"] == true); links != nil {
-			out["remixRequests"] = links
+		if target := remixRequests(d.Title, ts[0]["remixLocal"] == true); target != nil && requestAccount(v.ID) > 0 {
+			out["remixRequests"] = object{"series": target["series"]}
 		}
 		if related := i.remixRelated(r, v, t, d.Title); len(related) > 0 {
 			out["remixRelated"] = related

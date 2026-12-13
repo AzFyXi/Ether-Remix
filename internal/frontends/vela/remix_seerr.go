@@ -9,8 +9,7 @@ import (
 	"github.com/braedonsaunders/ether/internal/frontend"
 )
 
-// A user-initiated deep link. Never submit, approve or infer a request from
-// playback errors. Seerr owns authentication, availability and quotas.
+// Keep all target addresses server-side. The client cannot supply a TMDB ID.
 func remixRequests(t frontend.Title, local bool) object {
 	base := strings.TrimRight(strings.TrimSpace(os.Getenv("VELA_SEERR_URL")), "/")
 	u, err := url.Parse(base)
@@ -32,8 +31,9 @@ func remixRequests(t frontend.Title, local bool) object {
 		return nil
 	}
 	return object{
-		"detail": u.JoinPath(kind, strconv.FormatInt(id, 10)).String(),
-		"requests": u.JoinPath("requests").String(),
+		"detail": u.JoinPath("api/v1", kind, strconv.FormatInt(id, 10)).String(),
+		"base": u.JoinPath("api/v1").String(),
+		"mediaId": id, "mediaType": kind,
 		"series": kind == "tv",
 	}
 }

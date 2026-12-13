@@ -302,33 +302,86 @@
       const id=titleID();
       return response.clone().json().then(data=>{
         if(titleID()!==id || data.title?.id!==id) return;
-        current={id,items:Array.isArray(data.remixRelated)?data.remixRelated:[],requests:data.remixRequests};
+        const requests=data.remixRequests?{series:data.remixRequests.series,call:requestClient(id,args)}:null;
+        current={id,items:Array.isArray(data.remixRelated)?data.remixRelated:[],requests};
         schedule();
       });
     }).catch(()=>{});
     return result;
   };
-  function externalLink(href,label){
-    try {
-      const url=new URL(href);
-      if(!['https:','http:'].includes(url.protocol) || url.username || url.password) return null;
-      const link=document.createElement('a');
-      link.href=url.href;
-      link.textContent=label;
-      link.target='_blank';
-      link.rel='noopener noreferrer';
-      return link;
-    } catch {return null;}
+  // Reuse only the authenticated Vela detail request on this origin.
+  // Never send its headers to Seerr or store them in the DOM or storage.
+  function requestClient(id,args){
+    const headers=new Headers(args[1]?.headers || args[0]?.headers);
+    for(const key of [...headers.keys()]) if(key!=='authorization' && !key.startsWith('x-vela-')) headers.delete(key);
+    headers.set('Content-Type','application/json');
+    const endpoint=base+'v0/titles/'+encodeURIComponent(id)+'/remix-request';
+    return async choice=>{
+      if(id!==titleID() || !/^[a-f0-9]{32}$/i.test(id)) throw Error('navigation');
+      const options={headers,cache:'no-store',mode:'same-origin',redirect:'error'};
+      if(choice){
+        const idempotencyKey=Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+        options.method='POST';
+        options.body=JSON.stringify({season:choice.season,uhd:choice.uhd,confirm:true,idempotencyKey});
+      }
+      const response=await send.call(window,endpoint,options);
+      if(!response.ok) throw Error('request');
+      return response.json();
+    };
   }
+  const requestLabels={available:'Disponible',pending:'En attente de validation',processing:'En préparation',partial:'Partiellement disponible',blocked:'Demande indisponible ou déjà traitée',recheck:'Envoi non confirmé. Vérifie le statut et ton quota.',unavailable:'Seerr indisponible. Réessaie plus tard.'};
   function requestActions(row,links){
     if(!links) return;
-    const detail=externalLink(links.detail,links.series?'Demander une saison':'Vérifier et demander le film');
-    const requests=externalLink(links.requests,'Mes demandes');
-    if(!detail || !requests || new URL(detail.href).origin!==new URL(requests.href).origin) return;
-    const actions=document.createElement('div');
+    const actions=document.createElement('div'),open=document.createElement('button'),status=document.createElement('span');
     actions.className='remix-actions';
-    actions.append(detail,requests);
+    open.type='button';
+    open.textContent=links.series?'Demander une saison':'Demander le film';
+    status.setAttribute('role','status');
+    actions.append(open,status);
     row.append(actions);
+    open.onclick=async()=>{
+      open.disabled=true;
+      status.textContent='Vérification de la disponibilité…';
+      try{
+        const data=await links.call();
+        if(!actions.isConnected) return;
+        if(!data.choices?.length){
+          status.textContent=requestLabels[data.state] || 'Aucune demande avec validation possible pour ce profil.';
+          open.disabled=false;
+          return;
+        }
+        const select=document.createElement('select'),confirm=document.createElement('button'),cancel=document.createElement('button');
+        select.setAttribute('aria-label','Saison et qualité');
+        data.choices.forEach((c,n)=>{
+          const label=(c.season?'Saison '+c.season+' · ':'')+(c.uhd?'4K':'Standard');
+          select.add(new Option(label+(requestLabels[c.state]?' · '+requestLabels[c.state]:''),String(n)));
+        });
+        select.selectedIndex=Math.max(0,data.choices.findIndex(c=>c.state==='open'));
+        confirm.type=cancel.type='button';
+        confirm.textContent='Confirmer la demande';
+        cancel.textContent='Fermer';
+        const close=()=>{open.disabled=false;actions.replaceChildren(open,status);};
+        cancel.onclick=()=>{status.textContent='';close();open.focus();};
+        select.onchange=()=>{
+          const c=data.choices[select.selectedIndex];
+          confirm.disabled=!data.enabled || c.state!=='open';
+          status.textContent=requestLabels[c.state] || (data.enabled?'Validation par un administrateur':'Mode test · envoi désactivé');
+        };
+        confirm.onclick=async()=>{
+          if(confirm.disabled) return;
+          const c=data.choices[select.selectedIndex];
+          confirm.disabled=select.disabled=cancel.disabled=true;
+          status.textContent='Envoi…';
+          try{status.textContent=requestLabels[(await links.call(c)).state] || requestLabels.recheck;}
+          catch{status.textContent=requestLabels.recheck;}
+          close();
+          open.textContent='Vérifier le statut';
+        };
+        actions.replaceChildren(select,confirm,cancel,status);
+        select.onchange();
+        select.focus();
+      }catch{status.textContent=requestLabels.unavailable;open.disabled=false;}
+    };
   }
   function renderRelated(){
     const id=titleID();
@@ -371,7 +424,7 @@
     document.documentElement.lang='fr';
     const style=document.createElement('style');
     style.textContent='.remix-related{padding:0 6%;min-width:0;color:inherit}.remix-related h2{font:600 clamp(21px,2.1vw,30px)/1.2 system-ui;margin:0 0 16px}.remix-track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 2px 12px;scrollbar-width:thin}.remix-track a{flex:0 0 clamp(118px,14vw,176px);scroll-snap-align:start;min-width:0;text-decoration:none;color:inherit;font:500 14px/1.35 system-ui}.remix-track img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:#222;margin-bottom:8px}.remix-track a:is(:hover,:focus-visible) img{outline:2px solid currentColor}.remix-track span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.remix-track small{opacity:.68}';
-    style.textContent+='.remix-actions{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0 24px}.remix-actions a{padding:12px 18px;font:600 15px/1.3 system-ui;border-radius:28px;background:#ffffff16;color:inherit;text-decoration:none}.remix-actions a:first-child{background:linear-gradient(105deg,#763cb2,#006c99);color:white}.remix-actions a:is(:hover,:focus-visible){outline:2px solid currentColor;outline-offset:3px}';
+    style.textContent+='.remix-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0 24px;font:500 14px/1.35 system-ui}.remix-actions :is(button,select){padding:12px 18px;font:600 15px/1.3 system-ui;border-radius:28px;background:#242a39;color:white;border:0;cursor:pointer;max-width:100%}.remix-actions button:first-of-type{background:linear-gradient(105deg,#763cb2,#006c99)}.remix-actions :disabled{opacity:.55;cursor:default}.remix-actions :is(button,select):is(:hover,:focus-visible){outline:2px solid currentColor;outline-offset:3px}';
     if(colors || label) style.textContent+=jellyStyle;
     if(colors) style.textContent+=desktopNav;
     document.head.append(style);

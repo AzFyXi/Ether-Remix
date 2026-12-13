@@ -15,11 +15,11 @@ func TestRemixRequestTargets(t *testing.T) {
 		}
 	}
 	t.Setenv("VELA_SEERR_URL", "https://box.test/seerr/")
-	if remixRequests(m, true) != nil || remixRequests(m, false)["detail"] != "https://box.test/seerr/movie/42" {
+	if remixRequests(m, true) != nil || remixRequests(m, false)["detail"] != "https://box.test/seerr/api/v1/movie/42" {
 		t.Error("unexpected movie target")
 	}
 	s := frontend.Title{Type: frontend.TypeShow, IDs: frontend.IDs{TMDB: 123}}
-	if got := remixRequests(s, true); got["detail"] != "https://box.test/seerr/tv/123" || got["requests"] != "https://box.test/seerr/requests" {
+	if got := remixRequests(s, true); got["detail"] != "https://box.test/seerr/api/v1/tv/123" || got["base"] != "https://box.test/seerr/api/v1" {
 		t.Error("local episodes do not imply a complete series")
 	}
 }
