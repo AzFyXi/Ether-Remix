@@ -25,7 +25,7 @@ function setup(){
     return {ok:true,json:async()=>({state:'pending'})};
   }};
   const scope={window,document,URL,Headers,location,crypto:require('node:crypto').webcrypto,IntersectionObserver:class{},Option:class{}};
-  vm.runInNewContext(script.replace('  function boot(){','  window.api={requestClient,requestActions,fr,pageName};function boot(){'),scope);
+  vm.runInNewContext(script.replace('  function boot(){','  window.api={previewURL,requestClient,requestActions,fr,pageName};function boot(){'),scope);
   return {...window.api,calls,location};
 }
 
@@ -73,6 +73,14 @@ test('No write in preview or for an existing season. A double click submits once
     assert.equal(posts,Number(enabled));
     if(enabled) assert.equal(group.children[1].textContent,'En attente de validation');
   }
+});
+
+test('Only same-origin trailer grants may play',()=>{
+  const {previewURL}=setup(),g={purpose:'preview',sessionId:'s',url:'/sessions/media/ok'};
+  assert.equal(previewURL(g),'https://test.invalid/sessions/media/ok');
+  assert.equal(previewURL({...g,purpose:'main'}),'');
+  assert.equal(previewURL({...g,url:'//other.invalid/sessions/media/x'}),'');
+  assert.equal(previewURL({...g,url:'/sessions/media/../x'}),'');
 });
 
 test('Private title suffix and empty lists respect the active view',()=>{

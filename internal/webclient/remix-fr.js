@@ -191,6 +191,7 @@
     return title.replace(/(^| [–—-] )(Ether|Vela)$/i,(_,separator)=>separator+name);
   }
   function fr(s) {
+    if(s==='Featured titles') return 'À la une';
     if(s==='More destinations') return 'Autres rubriques';
     if(s==='Nothing matches these filters') return 'Aucun titre à afficher';
     if(s==='Try another genre or clear a filter.'){
@@ -294,6 +295,7 @@
     }
     if (b) loadIfNear();
     brand();
+    decorateHero();
     renderRelated();
   }
   function schedule() {
@@ -304,11 +306,129 @@
   // responses. No request modification. Never retain a list across profiles.
   let current=null,detailSerial=0;
   const titleID=()=>location.pathname.startsWith(base+'title/') ? location.pathname.slice((base+'title/').length).split('/')[0] : '';
+  // Bind the banner to the current authenticated bootstrap only.
+  let visit=null,visitNumber=0,previewBox=null;
+  function localHeaders(args){
+    const headers=new Headers(args[1]?.headers || args[0]?.headers);
+    for(const key of [...headers.keys()]) if(key!=='authorization' && !key.startsWith('x-vela-')) headers.delete(key);
+    headers.set('Content-Type','application/json');
+    return headers;
+  }
+  function previewURL(grant){
+    if(grant?.purpose!=='preview' || !grant.sessionId || typeof grant.url!=='string') return '';
+    const url=new URL(grant.url,location.origin);
+    return url.origin===location.origin && url.pathname.startsWith('/sessions/media/') ? url.href : '';
+  }
+  function closePreview(){
+    if(previewBox?.open) previewBox.close();
+  }
+  async function showTrailer(id,name,active){
+    if(active!==visit || previewBox || !active.heroes.has(id)) return;
+    const modal=document.createElement('dialog'),close=document.createElement('button'),status=document.createElement('p'),heading=document.createElement('strong');
+    previewBox=modal;
+    modal.className='remix-trailer';
+    heading.textContent=name;
+    modal.setAttribute('aria-label','Bande-annonce · '+name);
+    close.textContent='Fermer';close.onclick=closePreview;
+    status.textContent='Préparation de la bande-annonce…';
+    status.setAttribute('role','status');
+    modal.append(heading,close,status);document.body.append(modal);
+    const headers=active.headers,endpoint=base+'v0/titles/'+id+'/trailer-preview';
+    const idem=()=>Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+    const call=async(path,payload)=>{
+      const options={headers,cache:'no-store',mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(12000)};
+      if(payload){options.method='POST';options.body=JSON.stringify({...payload,idempotencyKey:idem()});}
+      const res=await send.call(window,path,options);
+      if(!res.ok) throw Error('preview');
+      return res.json();
+    };
+    let grant,video;
+    const stop=()=>{
+      if(!grant?.sessionId) return;
+      const {sessionId,sourceGeneration,seekGeneration}=grant;
+      grant=null;
+      if(/^[a-z0-9_-]+$/i.test(sessionId)) call(base+'v0/sessions/'+sessionId+'/commands',{kind:'stop',sourceGeneration,seekGeneration}).catch(()=>{});
+    };
+    modal.onclose=()=>{
+      if(video){video.pause();video.removeAttribute('src');video.load();}
+      stop();modal.remove();previewBox=null;
+    };
+    modal.showModal();
+    const unavailable=()=>{
+      status.textContent='Bande-annonce indisponible pour le moment.';
+      if(!modal.open || modal.querySelector('a')) return;
+      const more=document.createElement('a');
+      more.href='https://www.youtube.com/results?search_query='+encodeURIComponent(name+' bande annonce officielle VF');
+      more.target='_blank';more.rel='noopener noreferrer';more.textContent='Rechercher sur YouTube ↗';modal.append(more);
+    };
+    try{
+      const client={device:{id:headers.get('x-vela-device-id'),platform:'web'},protocolVersions:[0],containers:['mp4'],videoCodecs:['h264'],audioCodecs:['aac'],maxHeight:1080};
+      if(!active.preview || !client.device.id) return unavailable();
+      let reply=await call(endpoint,{client});
+      const deadline=Date.now()+22000;
+      while(reply.state==='preparing' && Date.now()<deadline && modal.open){
+        await new Promise(resolve=>setTimeout(resolve,Math.min(5,Math.max(1,Number(reply.retryAfterSeconds)||2))*1000));
+        if(!modal.open || visit!==active) return;
+        reply=await call(endpoint);
+      }
+      grant=reply.grant;
+      if(!modal.open || visit!==active) return stop();
+      const url=previewURL(grant);
+      if(!url || reply.state!=='ready'){stop();return unavailable();}
+      video=document.createElement('video');video.controls=true;video.playsInline=true;
+      video.onended=closePreview;
+      video.onerror=()=>{if(modal.open){video.remove();stop();unavailable();}};
+      status.textContent='';modal.append(video);video.src=url;video.play().catch(()=>{});
+    }catch{stop();unavailable();}
+  }
+  function decorateHero(){
+    if(!visit || ![base,base.slice(0,-1)].includes(location.pathname)){closePreview();return;}
+    const h=document.querySelector('main h1'),box=h?.parentElement?.parentElement?.parentElement;
+    const more=box?.querySelector('a[href*="/title/"]');
+    if(!more) return;
+    const id=new URL(more.href).pathname.split('/').pop();
+    const meta=visit.heroes.get(id),bar=more.parentElement.parentElement;
+    if(!meta || !/^[0-9a-f]{32}$/i.test(id)) return;
+    const tag=visit.n+':'+id;
+    const old=bar.querySelector('.remix-preview');
+    if(old?.dataset.key===tag) return;
+    old?.remove();
+    const wrap=h.parentElement;
+    wrap.querySelector('.remix-wordmark')?.remove();
+    wrap.classList.remove('remix-has-logo');
+    if(meta.logo && meta.logo.startsWith(base+'v0/images/')){
+      const img=document.createElement('img');img.className='remix-wordmark';img.alt='';
+      img.onload=()=>{if(img.isConnected && img.naturalWidth>=150) wrap.classList.add('remix-has-logo');};
+      img.src=meta.logo;wrap.append(img);
+    }
+    const button=document.createElement('button');
+    button.className='remix-preview';button.dataset.key=tag;button.textContent='▷  Bande-annonce';
+    button.onclick=()=>showTrailer(id,meta.name,visit);
+    bar.classList.add('remix-hero-bar');bar.append(button);
+  }
+  function rememberHome(response,args,n){
+    const headers=localHeaders(args);
+    return response.clone().json().then(data=>{
+      if(n!==visitNumber) return;
+      const heroes=new Map();
+      for(const row of data.heroes||[]){
+        const t=row.title;
+        if(t?.id) heroes.set(t.id,{name:t.name,logo:data.remixLogos?.[t.id]});
+      }
+      visit={n,headers,heroes,preview:data.capabilities?.features?.trailerPreview?.available??data.capabilities?.trailerPreview?.available??true};
+      schedule();
+    });
+  }
   const send=window.fetch;
   window.fetch=function(...args) {
+    const path=new URL(args[0]?.url||args[0],location.href);
+    const bootstrap=path.origin===location.origin && path.pathname===base+'v0/bootstrap';
+    const epoch=bootstrap?++visitNumber:visitNumber;
+    if(bootstrap){visit=null;closePreview();}
     const result=send.apply(this,args);
     result.then(response=>{
       if(!response.url) return;
+      if(bootstrap && response.ok && new URL(response.url).origin===location.origin) return rememberHome(response,args,epoch);
       const u=new URL(response.url);
       if(u.origin===location.origin && u.pathname===base+'v0/playback') return playbackStatus(response);
       if(!response.ok || u.origin!==location.origin || u.pathname!==base+'v0/titles/'+titleID() || !titleID()) return;
@@ -499,6 +619,19 @@
     const style=document.createElement('style');
     style.textContent='.remix-related{padding:0 6%;min-width:0;color:inherit}.remix-related h2{font:600 clamp(21px,2.1vw,30px)/1.2 system-ui;margin:0 0 16px}.remix-track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 2px 12px;scrollbar-width:thin}.remix-track a{flex:0 0 clamp(118px,14vw,176px);scroll-snap-align:start;min-width:0;text-decoration:none;color:inherit;font:500 14px/1.35 system-ui}.remix-track img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:#222;margin-bottom:8px}.remix-track a:is(:hover,:focus-visible) img{outline:2px solid currentColor}.remix-track span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.remix-track small{opacity:.68}';
     style.textContent+=`
+      .remix-hero-bar{flex-wrap:wrap!important;align-items:center!important}
+      .remix-preview,.remix-trailer button{color:#fff;border:1px solid #ffffff50;border-radius:99px;background:#101b2cc9;cursor:pointer;padding:0 16px;min-height:44px;font:600 14px system-ui}
+      .remix-preview:hover,.remix-preview:focus-visible,.remix-trailer button:hover{background:#324361;outline:2px solid #65caff}
+      .remix-wordmark{display:none;pointer-events:none}
+      .remix-has-logo>h1{opacity:0!important;min-height:88px}
+      .remix-has-logo>.remix-wordmark{display:block;position:absolute;inset:0;width:95%;height:100%;object-fit:contain;object-position:left center;filter:drop-shadow(0 3px 8px #03071699)}
+      .remix-trailer{width:min(90vw,960px);box-sizing:border-box;padding:20px;border:1px solid #ffffff30;border-radius:20px;background:#101827;color:#fff;font:500 16px/1.5 system-ui}
+      .remix-trailer::backdrop{background:#040916dc}
+      .remix-trailer video{width:100%;max-height:70vh;display:block;margin-top:12px}
+      .remix-trailer strong{display:inline-block;max-width:70%;padding-top:8px}
+      .remix-trailer button{float:right}
+      .remix-trailer a{color:#7ed7ff}
+      @media(max-width:700px){.remix-has-logo>h1{min-height:58px}.remix-preview{font-size:13px;padding:0 12px}}
       .remix-actions{display:flex;flex-flow:row wrap;align-items:center;gap:10px;max-width:100%;font:500 14px/1.35 system-ui}
       .remix-actions [role=status]:empty{display:none}
       .remix-actions:has(select),.remix-actions:has([role=status]:not(:empty)){flex-basis:100%;order:10}

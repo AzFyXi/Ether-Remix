@@ -1142,6 +1142,9 @@ func (i *instance) buildBootstrap(r *http.Request, v *frontend.Viewer, t string,
 			out["featuredBannerTitle"] = bannerTitle
 		}
 		out["heroes"] = heroes
+		if frenchWeb() {
+			out["remixLogos"] = i.bannerLogos(r, t, heroes)
+		}
 	}
 	return out, nil
 }
