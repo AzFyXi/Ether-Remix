@@ -17,7 +17,7 @@ func (i *instance) remixCount(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, r)
 		return
 	}
-	ctx, cancel := context.WithTimeout(i.host.Experience.NoProviderWait(r.Context()), 14*time.Second)
+	ctx, cancel := context.WithTimeout(i.host.Experience.NoProviderWait(r.Context()), 26*time.Second)
 	defer cancel()
 	r = r.WithContext(ctx)
 	views, err := i.host.Experience.Views(ctx, v)

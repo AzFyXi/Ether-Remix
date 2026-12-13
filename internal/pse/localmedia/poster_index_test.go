@@ -29,6 +29,16 @@ func TestVelaLocalBadgeScope(t *testing.T) {
 	titles := []core.Title{{Key: m, Type: core.TypeMovie}, {Key: s, Type: core.TypeShow},
 		{Key: core.ShowKey(54), Type: core.TypeShow}, {Key: core.ShowKey(56), Type: core.TypeShow}}
 	for _, viewer := range []int64{0, 2, 1, 3, 2} {
+		for _, key := range []core.RatingKey{m, core.MovieKey(55), core.MovieKey(99)} {
+			var direct, original bool
+			query := "SELECT " + KnownMovieSQL("t.key", viewer) + ", " + KnownSQL("t.key", viewer) + " FROM (SELECT CAST(? AS BIGINT) AS key) t"
+			if err := db.QueryRowContext(ctx, query, key).Scan(&direct, &original); err != nil {
+				t.Fatal(err)
+			}
+			if direct != original || direct != (key == m && (viewer == 1 || viewer == 3)) {
+				t.Fatalf("movie scope mismatch for viewer %d and key %d", viewer, key)
+			}
+		}
 		recent := RecentKeysForViewer(ctx, db, viewer)
 		if viewer == 1 || viewer == 3 {
 			if len(recent) != 2 || recent[0] != s || recent[1] != m {

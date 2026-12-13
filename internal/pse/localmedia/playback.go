@@ -19,6 +19,13 @@ func IsKey(k core.RatingKey) bool {
 	return int64(k) >= int64(core.LocalKey(VideoBase)) && int64(k) < int64(core.LocalKey(VideoBase+Span))
 }
 func FileID(k core.RatingKey) int64 { return int64(k) - int64(core.LocalKey(0)) }
+// KnownMovieSQL is for a movie-only grid. No movie key can be the
+// parent of an episode. A direct equality lets the database use
+// pse_local_files_key while keeping the same per-root permissions.
+func KnownMovieSQL(col string, viewer int64) string {
+	return "EXISTS (SELECT 1 FROM pse_local_files lf JOIN pse_local_roots lr ON lr.id=lf.root_id WHERE lf.kind='video' AND lf.title_key=" + col + " AND " + mediaaccess.Predicate("'local:'||lr.id", viewer) + ")"
+}
+
 func KnownSQL(col string, viewer ...int64) string {
 	acl := ""
 	if len(viewer) > 0 {

@@ -614,7 +614,7 @@
     }
     const next={until:Date.now()+30000};
     cache.set(endpoint,next);
-    send.call(window,endpoint,{headers:session.headers,cache:'no-store',mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(16000)})
+    send.call(window,endpoint,{headers:session.headers,cache:'no-store',mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(29000)})
       .then(res=>res.ok?res.json():null).then(data=>{
         if(visit!==session || cache.get(endpoint)!==next)return;
         next.text=countText(data?.total);

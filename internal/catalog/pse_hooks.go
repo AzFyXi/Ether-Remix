@@ -39,6 +39,10 @@ func pseCatalogWhere(conds []string, args []any, f core.Filter, nowTS int64) ([]
 	if f.PSEUnplayable {
 		return conds, args
 	}
+	known := localmedia.KnownSQL(col, f.CatalogViewerID)
+	if f.Type == core.TypeMovie {
+		known = localmedia.KnownMovieSQL(col, f.CatalogViewerID)
+	}
 	// « Uniquement les Alkodiques » : hors bibliothèques à thème. Une
 	// bibliothèque Ether peut l'imposer ou s'en affranchir (PSESources).
 	if !f.PSEThemed && f.PSESources != libopts.All {
@@ -47,14 +51,14 @@ func pseCatalogWhere(conds []string, args []any, f core.Filter, nowTS int64) ([]
 			clause = alkoonly.Member(col)
 		}
 		if clause != "" {
-			conds = append(conds, "("+clause+" OR "+localmedia.KnownSQL(col, f.CatalogViewerID)+")")
+			conds = append(conds, "("+clause+" OR "+known+")")
 		}
 	}
 	if clause, values := releasedb.Playable().PlayableSQL(col, f.PSELangFree); clause != "" {
-		conds, args = append(conds, "("+clause+" OR "+localmedia.KnownSQL(col, f.CatalogViewerID)+")"), append(args, values...)
+		conds, args = append(conds, "("+clause+" OR "+known+")"), append(args, values...)
 	}
 	if clause, values := frenchcat.Current().SQL(col, typeCol, f.Type, nowTS, f.PSELangFree); clause != "" {
-		conds, args = append(conds, "("+clause+" OR "+localmedia.KnownSQL(col, f.CatalogViewerID)+")"), append(args, values...)
+		conds, args = append(conds, "("+clause+" OR "+known+")"), append(args, values...)
 	}
 	return conds, args
 }
