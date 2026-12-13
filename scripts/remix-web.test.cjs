@@ -25,7 +25,7 @@ function setup(){
     return {ok:true,json:async()=>({state:'pending'})};
   }};
   const scope={window,document,URL,Headers,location,crypto:require('node:crypto').webcrypto,IntersectionObserver:class{},Option:class{}};
-  vm.runInNewContext(script.replace('  function boot(){','  window.api={requestClient,requestActions,fr};function boot(){'),scope);
+  vm.runInNewContext(script.replace('  function boot(){','  window.api={requestClient,requestActions,fr,pageName};function boot(){'),scope);
   return {...window.api,calls,location};
 }
 
@@ -73,6 +73,21 @@ test('No write in preview or for an existing season. A double click submits once
     assert.equal(posts,Number(enabled));
     if(enabled) assert.equal(group.children[1].textContent,'En attente de validation');
   }
+});
+
+test('Private title suffix and empty lists respect the active view',()=>{
+  const {pageName,fr,location}=setup();
+  assert.equal(pageName('Films – Ether','Jellyfin'),'Films – Jellyfin');
+  assert.equal(pageName('Vela','Jellyfin'),'Jellyfin');
+  assert.equal(pageName('Ether – Vela','Jellyfin'),'Ether – Jellyfin');
+  assert.equal(pageName('Ether',''),'Ether');
+  assert.equal(pageName('Vela – Cinéma','Jellyfin'),'Vela – Cinéma');
+  const help='Try another genre or clear a filter.';
+  assert.match(fr(help),/filtre/);
+  location.href+='?view=saved';
+  assert.match(fr(help),/marque-page/);
+  location.href=location.href.replace('saved','liked');
+  assert.match(fr(help),/cœur/);
 });
 
 test('The request button follows Play in its toolbar',()=>{

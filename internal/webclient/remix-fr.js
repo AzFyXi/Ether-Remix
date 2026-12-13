@@ -186,7 +186,19 @@
     'Speed':'Vitesse','Chapters':'Chapitres','Sleep timer':'Minuterie de veille','Picture in picture':'Image dans l’image','Fullscreen':'Plein écran',
     'Release year':'Année de sortie','Most popular':'Les plus populaires', 'Sort order':'Ordre de tri', 'Release Date':'Date de sortie'
   }));
+  function pageName(title,name){
+    if(!name) return title;
+    return title.replace(/(^| [–—-] )(Ether|Vela)$/i,(_,separator)=>separator+name);
+  }
   function fr(s) {
+    if(s==='More destinations') return 'Autres rubriques';
+    if(s==='Nothing matches these filters') return 'Aucun titre à afficher';
+    if(s==='Try another genre or clear a filter.'){
+      const view=new URL(location.href).searchParams.get('view');
+      if(view==='liked') return 'Utilise le cœur sur une fiche pour retrouver tes favoris ici.';
+      if(view==='saved') return 'Utilise le marque-page sur une fiche pour la retrouver ici.';
+      return 'Essaie un autre genre ou retire un filtre.';
+    }
     if (/^All streams are in use on this server/i.test(s)) return capacityText();
     if (/^Results for /.test(s)) return 'Résultats pour '+s.slice(12);
     if (/^Searching for /.test(s)) return 'Recherche de '+s.slice(14);
@@ -474,6 +486,15 @@
     current=null;
   }
   function boot(){
+    if(label){
+      const syncTitle=()=>{
+        const title=pageName(document.title,label);
+        if(title!==document.title) document.title=title;
+      };
+      syncTitle();
+      const el=document.head.querySelector('title');
+      if(el) new MutationObserver(syncTitle).observe(el,{childList:true,subtree:true,characterData:true});
+    }
     document.documentElement.lang='fr';
     const style=document.createElement('style');
     style.textContent='.remix-related{padding:0 6%;min-width:0;color:inherit}.remix-related h2{font:600 clamp(21px,2.1vw,30px)/1.2 system-ui;margin:0 0 16px}.remix-track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 2px 12px;scrollbar-width:thin}.remix-track a{flex:0 0 clamp(118px,14vw,176px);scroll-snap-align:start;min-width:0;text-decoration:none;color:inherit;font:500 14px/1.35 system-ui}.remix-track img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:#222;margin-bottom:8px}.remix-track a:is(:hover,:focus-visible) img{outline:2px solid currentColor}.remix-track span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.remix-track small{opacity:.68}';
@@ -486,7 +507,11 @@
       .remix-actions:not(:has(select)) button{min-height:58px;padding-inline:24px}
       .remix-actions :disabled{opacity:.6;cursor:default}
       .remix-actions :is(button,select):is(:hover,:focus-visible){outline:2px solid #40c4ff;outline-offset:3px}
-      @media(max-width:700px){.remix-actions:not(:has(select)) button{min-height:44px;padding-inline:15px;font-size:14px}}
+      @media(max-width:700px){
+        .remix-actions:not(:has(select)) button{min-height:44px;padding-inline:15px;font-size:14px}
+        .remix-actions:has([role=status]:empty):not(:has(select)){width:100%}
+        .remix-actions:has([role=status]:empty):not(:has(select)) button{flex:1}
+      }
     `;
     style.textContent+='.remix-facts{display:flex;flex-wrap:wrap;gap:14px 36px;margin:0 0 24px;font:500 16px/1.35 system-ui}.remix-facts dt{color:#8edbff;font-size:13px;font-weight:600}.remix-facts dd{margin:4px 0 0}.remix-track small{display:block;white-space:normal}.remix-related{padding-bottom:32px}';
     if(colors || label) style.textContent+=jellyStyle;
