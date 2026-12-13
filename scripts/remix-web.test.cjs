@@ -32,9 +32,9 @@ function setup(){
 test('Library badges use exact totals for the full selected scope, including zero',()=>{
   const {countTarget,countText}=setup();
   const target=s=>countTarget(new URL('https://test.invalid/vela/library/'+s))?.endpoint;
-  assert.equal(target('1?view=library&sort=year'),'/vela/v0/libraries/1/remix-count');
-  assert.equal(target('2?view=nas'),'/vela/v0/libraries/2/remix-count?tab=nas');
-  assert.equal(target('5102'),'/vela/v0/libraries/5102/remix-count');
+  assert.equal(target('1?view=library&sort=year'),'/vela/v0/remix-count/1');
+  assert.equal(target('2?view=nas'),'/vela/v0/remix-count/2?tab=nas');
+  assert.equal(target('5102'),'/vela/v0/remix-count/5102');
   for(const s of ['1?view=recommended','1?view=liked','1/other','1?view=saved'])assert.equal(target(s),undefined);
   assert.equal(countText(0),'0');
   assert.equal(countText(12345),'12\u202f345');

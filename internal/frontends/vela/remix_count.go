@@ -8,6 +8,8 @@ import (
 	"github.com/braedonsaunders/ether/internal/frontend"
 )
 
+// The separate /remix-count endpoint has its own finite budget because
+// a cold catalogue count can outlast the 15 s deadline for /libraries pages.
 // Count separately from scrolling. Use the same viewer, library policy and
 // local-key exclusion as the grid, with no image grants or provider wait.
 func (i *instance) remixCount(w http.ResponseWriter, r *http.Request) {

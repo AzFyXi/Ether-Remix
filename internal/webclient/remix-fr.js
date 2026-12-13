@@ -584,7 +584,7 @@
     const id=url.pathname.slice((base+'library/').length);
     const view=url.searchParams.get('view')||'library';
     if(!/^\d+$/.test(id) || !['library','nas'].includes(view))return;
-    return {view,endpoint:base+'v0/libraries/'+id+'/remix-count'+(view==='nas'?'?tab=nas':'')};
+    return {view,endpoint:base+'v0/remix-count/'+id+(view==='nas'?'?tab=nas':'')};
   }
   function countText(n){
     return Number.isSafeInteger(n) && n>=0 ? n.toLocaleString('fr-FR') : '';

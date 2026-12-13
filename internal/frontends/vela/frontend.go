@@ -1103,7 +1103,7 @@ func (i *instance) routes() {
 	i.route("GET", "/titles/{id}", i.detail)
 	if frenchWeb() {
 		i.route("GET", "/remix-visit", i.remixVisit)
-		i.route("GET", "/libraries/{id}/remix-count", i.remixCount)
+		i.route("GET", "/remix-count/{id}", i.remixCount)
 		i.route("GET", "/remix-mine", i.remixMine)
 		i.route("GET", "/titles/{id}/remix-tech", i.remixTech)
 		i.route("GET", "/titles/{id}/remix-request", i.remixRequestAPI)
