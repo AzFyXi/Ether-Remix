@@ -778,6 +778,9 @@ func (i *instance) homeVisit(r *http.Request, v *frontend.Viewer, token string, 
 		markLandscapeRows(rows, *matched)
 	}
 	curated := frenchWeb() && placement == frontend.PlacementHome && r.PathValue("id") == ""
+	if curated && r.URL.Query().Get("cursor") == "" && v != nil && v.ID > 0 {
+		rows = i.personalHome(r, v, rows)
+	}
 	if curated && nasBadges && len(rows) < limit(r) {
 		rows = i.withRecentNAS(r, v, rows)
 	}
