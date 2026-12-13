@@ -29,6 +29,14 @@ func TestVelaLocalBadgeScope(t *testing.T) {
 	titles := []core.Title{{Key: m, Type: core.TypeMovie}, {Key: s, Type: core.TypeShow},
 		{Key: core.ShowKey(54), Type: core.TypeShow}, {Key: core.ShowKey(56), Type: core.TypeShow}}
 	for _, viewer := range []int64{0, 2, 1, 3, 2} {
+		recent := RecentKeysForViewer(ctx, db, viewer)
+		if viewer == 1 || viewer == 3 {
+			if len(recent) != 2 || recent[0] != s || recent[1] != m {
+				t.Fatalf("wrong recent keys: %v", recent)
+			}
+		} else if len(recent) != 0 {
+			t.Fatal("private recent titles disclosed")
+		}
 		got := IndexedForViewer(ctx, db, viewer, titles)
 		if viewer == 1 || viewer == 3 {
 			if !got[m] || !got[s] || len(got) != 2 {

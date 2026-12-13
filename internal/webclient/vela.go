@@ -73,6 +73,11 @@ func velaBasePath(brand VelaBrand) string {
 	return clientnet.RedirectPath(brand.RedirectPrefix, "", "/vela")
 }
 
+var remixFrenchDoc = func() velaShellDoc {
+	sum := sha256.Sum256(remixFrench)
+	return velaShellDoc{contentType: "text/javascript; charset=utf-8", body: remixFrench, etag: `"` + hex.EncodeToString(sum[:16]) + `"`}
+}()
+
 type velaShellDoc struct {
 	contentType string
 	etag        string
@@ -142,10 +147,7 @@ func ServeVelaWithBrand(w http.ResponseWriter, r *http.Request, dir string, bran
 	}
 	defer f.Close()
 	if rel == "remix-fr.js" && os.Getenv("VELA_WEB_FR") == "1" {
-		w.Header().Set("Content-Type","text/javascript; charset=utf-8")
-		w.Header().Set("Cache-Control","no-cache")
-		w.Header().Set("X-Content-Type-Options","nosniff")
-		_, _ = w.Write(remixFrench)
+		writeNoCacheDoc(w, r, remixFrenchDoc)
 		return
 	}
 	if rel == "" || rel == "index.html" {

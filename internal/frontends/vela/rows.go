@@ -124,7 +124,9 @@ func (i *instance) backfillShelves(r *http.Request, v *frontend.Viewer, token st
 				errs[n] = err
 				continue
 			}
-			if len(cursor.Exclude) == 0 {
+			name, _ := shelf["name"].(string)
+			floor, _ := popularThreshold(name)
+			if len(cursor.Exclude) == 0 && !(frenchWeb() && imdbBadges && floor > 0 && attempt < 2) {
 				continue
 			}
 			indexes = append(indexes, n)

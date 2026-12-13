@@ -289,7 +289,7 @@
 
   // Only inspect the optional suggestions in successful, same-origin detail
   // responses. No request modification. Never retain a list across profiles.
-  let current=null;
+  let current=null,detailSerial=0;
   const titleID=()=>location.pathname.startsWith(base+'title/') ? location.pathname.slice((base+'title/').length).split('/')[0] : '';
   const send=window.fetch;
   window.fetch=function(...args) {
@@ -300,8 +300,9 @@
       if(u.origin===location.origin && u.pathname===base+'v0/playback') return playbackStatus(response);
       if(!response.ok || u.origin!==location.origin || u.pathname!==base+'v0/titles/'+titleID() || !titleID()) return;
       const id=titleID();
+      const serial=++detailSerial;
       return response.clone().json().then(data=>{
-        if(titleID()!==id || data.title?.id!==id) return;
+        if(serial!==detailSerial || titleID()!==id || data.title?.id!==id) return;
         const requests=data.remixRequests?{series:data.remixRequests.series,call:requestClient(id,args)}:null;
         current={id,items:Array.isArray(data.remixRelated)?data.remixRelated:[],requests,info:data.remixInfo,title:data.title.name};
         schedule();
@@ -386,11 +387,12 @@
   function renderRelated(){
     const id=titleID();
     if(current && current.id!==id) current=null;
-    const existing=document.querySelector('.remix-related');
-    if(existing && existing.dataset.for!==id) existing.remove();
-    if(!current || existing || (!current.items.length && !current.requests && !current.info)) return;
+    let existing=document.querySelector('.remix-related');
+    if(existing && existing.dataset.for!==id) {existing.remove();existing=null;}
+    if(!current || (!current.items.length && !current.requests && !current.info)) return;
+    if(existing?.querySelector('.remix-actions select')) return;
     const content=document.querySelector('section h1')?.closest('section')?.firstElementChild;
-    if(!content) return;
+    if(!content || document.querySelector('section h1')?.textContent.trim()!==current.title?.trim()) return;
     const row=document.createElement('div');
     row.className='remix-related';
     row.dataset.for=id;
@@ -422,6 +424,9 @@
       a.href=base+'title/'+item.id+(/^\d+$/.test(library)?'?library='+library:'');
       img.alt='';
       img.loading='lazy';
+      img.width=320;
+      img.height=480;
+      img.style.height='auto';
       img.decoding='async';
       img.src=item.poster;
       label.textContent=item.name;
@@ -435,7 +440,8 @@
     }
     if(track.childElementCount) row.append(heading,track);
     if(!row.childElementCount) return;
-    content.append(row);
+    if(existing) existing.replaceWith(row);
+    else content.append(row);
     current=null;
   }
   function boot(){
@@ -449,12 +455,23 @@
     document.head.append(style);
     translate(document.body);
     new MutationObserver(records=>{
+      let changed=false;
+      const roots=new Set();
       for(const m of records){
+        if(!m.target.isConnected) continue;
         if(m.type==='attributes') attrs(m.target);
         else if(m.type==='characterData') translateText(m.target);
-        else for(const n of m.addedNodes) if(n.isConnected) translate(n);
+        else {
+          changed=true;
+          for(const n of m.addedNodes) if(n.isConnected) roots.add(n);
+        }
       }
-      schedule();
+      for(const n of roots) {
+        let p=n.parentNode;
+        while(p && !roots.has(p)) p=p.parentNode;
+        if(!p) translate(n);
+      }
+      if(changed) schedule();
     }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','placeholder','title']});
     document.addEventListener('scroll',()=>{if(observed) schedule();},{capture:true,passive:true});
     schedule();

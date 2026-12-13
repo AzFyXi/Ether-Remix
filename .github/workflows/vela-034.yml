@@ -31,7 +31,9 @@ jobs:
           scripts/fetch-ffmpeg.sh linux-amd64
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
       - name: Check optional Vela Web module
-        run: node --check internal/webclient/remix-fr.js
+        run: |
+          node --check internal/webclient/remix-fr.js
+          node --test scripts/remix-web.test.cjs
       - name: Run Vela protocol tests in the server build environment
         run: |
           set -euo pipefail

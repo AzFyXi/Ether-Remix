@@ -97,6 +97,39 @@ func qualityEntries(name string, entries []object) []object {
 	})
 }
 
+// Keep explicit placements and personal picks. Prefer well-rated discoveries,
+// falling back only when the catalogue has too few scored hero candidates.
+func preferHighlights(candidates []heroCandidate) []heroCandidate {
+	preferred := make([]heroCandidate, 0, len(candidates))
+	var others []heroCandidate
+	for _, c := range candidates {
+		title, _ := c.hero["title"].(object)
+		scores, _ := title["ratings"].([]frontend.RatingScore)
+		floor := 7.0
+		if title["kind"] == "show" || title["kind"] == "episode" {
+			floor = 7.5
+		}
+		value := 0.0
+		for _, score := range scores {
+			if score.Scale <= 0 || score.Value <= 0 || score.Value > score.Scale {
+				continue
+			}
+			if score.Source == "imdb" || score.Source == "tmdb" {
+				value = score.Value * 10 / score.Scale
+				if score.Source == "imdb" {
+					break
+				}
+			}
+		}
+		if c.ownerHero || c.personal || value >= floor {
+			preferred = append(preferred, c)
+		} else {
+			others = append(others, c)
+		}
+	}
+	return append(preferred, others...)
+}
+
 func uniqueSelections(rows []object) []object {
 	seen := map[string]bool{}
 	return slices.DeleteFunc(rows, func(row object) bool {

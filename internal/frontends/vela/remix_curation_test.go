@@ -21,6 +21,18 @@ func TestRemixShelfQuality(t *testing.T) {
 	}
 }
 
+func TestRemixHighlights(t *testing.T) {
+	makeHero := func(kind string, rating float64) heroCandidate {
+		return heroCandidate{hero: object{"title": object{"kind": kind, "ratings": []frontend.RatingScore{
+			{Source: "tmdb", Value: 9, Scale: 10}, {Source: "imdb", Value: rating, Scale: 10},
+		}}}}
+	}
+	got := preferHighlights([]heroCandidate{makeHero("show", 7.2), makeHero("movie", 7.2)})
+	if len(got) != 2 || got[0].hero["title"].(object)["kind"] != "movie" {
+		t.Fatal(got)
+	}
+}
+
 func TestRemixDedupKeepsPersonalAndRankedRows(t *testing.T) {
 	row := func(name string) object {
 		return object{"name": name, "items": []object{{"title": object{"id": "a"}}}}

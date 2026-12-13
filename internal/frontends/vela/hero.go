@@ -85,6 +85,9 @@ func heroesFromRows(rows []object, provenance ...map[string]heroSource) []object
 			}
 		}
 	}
+	if frenchWeb() && imdbBadges {
+		candidates = preferHighlights(candidates)
+	}
 	return pickHeroes(candidates)
 }
 
