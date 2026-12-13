@@ -591,10 +591,18 @@
   }
   // The full tab total is independent of paging, sorting and live search.
   // Cache only within this authenticated visit. Never hold up the poster grid.
+  // Vela keeps the original grid mounted while a title sheet is open.
+  // Remember its scope only on that exact tab and within the same visit.
+  const gridScopes=new WeakMap();
   function libraryCount(){
-    const target=countTarget(new URL(location.href)),session=visit;
-    const tab=target && session && document.querySelector('[role="tablist"] [role="tab"][aria-selected="true"]');
-    const active=tab && (target.view==='nas'?/^(Sur le NAS)$/:/^(Bibliothèque|Library)$/).test(tab.getAttribute('aria-label'));
+    const url=new URL(location.href),session=visit;
+    const tab=session && document.querySelector('[role="tablist"] [role="tab"][aria-selected="true"]');
+    const previous=tab && gridScopes.get(tab);
+    let target=countTarget(url);
+    if(!target && url.pathname.startsWith(base+'title/') && previous && previous.visit===session.n){
+      target=previous.target;
+    }
+    const active=tab && target && (target.view==='nas'?/^Sur le NAS$/:/^(Bibliothèque|Library)$/).test(tab.getAttribute('aria-label'));
     for(const node of document.querySelectorAll('[data-remix-total]')){
       if(!active || node!==tab || node.dataset.remixScope!==target.endpoint || node.dataset.remixVisit!==String(session.n)){
         delete node.dataset.remixTotal;delete node.dataset.remixScope;delete node.dataset.remixVisit;
@@ -602,24 +610,29 @@
       }
     }
     if(!active)return;
+    gridScopes.set(tab,{visit:session.n,target});
     const {endpoint}=target,cache=session.counts;
-    const entry=cache.get(endpoint);
-    if(entry && entry.until>Date.now()){
-      if(entry.text && tab.dataset.remixTotal!==entry.text){
-        tab.dataset.remixScope=endpoint;tab.dataset.remixVisit=String(session.n);
-        tab.dataset.remixTotal=entry.text;
-        tab.setAttribute('aria-description',entry.text+(entry.text==='1'?' titre':' titres')+' au total');
-      }
-      return;
+    let entry=cache.get(endpoint);
+    if(!entry || entry.until<=Date.now()){
+      const next={until:Date.now()+32000,text:entry?.valid?entry.text:'…',valid:!!entry?.valid};
+      entry=next;
+      cache.set(endpoint,next);
+      send.call(window,endpoint,{headers:session.headers,cache:'no-store',mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(29000)})
+        .then(res=>res.ok?res.json():null).catch(()=>null).then(data=>{
+          if(visit!==session || cache.get(endpoint)!==next)return;
+          next.text=countText(data?.total)||'—';
+          next.valid=next.text!=='—';
+          next.until=Date.now()+(next.valid?120000:30000);
+          schedule();
+        });
     }
-    const next={until:Date.now()+30000};
-    cache.set(endpoint,next);
-    send.call(window,endpoint,{headers:session.headers,cache:'no-store',mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(29000)})
-      .then(res=>res.ok?res.json():null).then(data=>{
-        if(visit!==session || cache.get(endpoint)!==next)return;
-        next.text=countText(data?.total);
-        if(next.text){next.until=Date.now()+120000;schedule();}
-      }).catch(()=>{});
+    if(entry.text && tab.dataset.remixTotal!==entry.text){
+      tab.dataset.remixScope=endpoint;tab.dataset.remixVisit=String(session.n);
+      tab.dataset.remixTotal=entry.text;
+      const desc=entry.text==='…'?'Calcul du total en cours':entry.text==='—'?'Total indisponible':
+        entry.text+(entry.text==='1'?' titre':' titres')+' au total';
+      tab.setAttribute('aria-description',desc);
+    }
   }
   function bindVisit(headers){
     if(!headers.has('authorization') || !headers.has('x-vela-device-id'))return;
@@ -937,7 +950,10 @@
       for(const m of records){
         if(!m.target.isConnected) continue;
         if(m.type==='attributes' && m.attributeName==='src')watchArt(m.target);
-        else if(m.type==='attributes') attrs(m.target);
+        else if(m.type==='attributes'){
+          if(m.attributeName==='aria-selected') changed=true;
+          else attrs(m.target);
+        }
         else if(m.type==='characterData') translateText(m.target);
         else {
           changed=true;
@@ -955,7 +971,10 @@
         if(!p){translate(n);watchArt(n);}
       }
       if(changed) schedule();
-    }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','placeholder','title','src']});
+    }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','placeholder','title','src','aria-selected']});
+    window.addEventListener('popstate',schedule);
+    window.navigation?.addEventListener('currententrychange',schedule);
+    window.addEventListener('pageshow',schedule);
     document.addEventListener('scroll',()=>{if(observed) schedule();},{capture:true,passive:true});
     schedule();
   }

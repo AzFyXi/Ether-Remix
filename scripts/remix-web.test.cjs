@@ -56,9 +56,36 @@ test('Tab total ignores stale profile responses and reuses the visible total',as
   active.counts.set(calls[0].url,{until:Date.now()+10000,text:'456'});
   libraryCount();
   assert.equal(tab.dataset.remixTotal,'456');
+  location.href=location.origin+'/vela/title/'+id+'?library=1';
+  libraryCount();
+  assert.equal(tab.dataset.remixTotal,'456');
+  location.href=location.origin+'/vela/library/1?view=library';
+  libraryCount();
+  assert.equal(tab.dataset.remixTotal,'456');
+  assert.equal(calls.length,1);
   session(null);
   libraryCount();
   assert.equal(tab.dataset.remixTotal,undefined);
+});
+
+test('A pending count follows its grid under a title sheet but never another session',()=>{
+  const {libraryCount,session,document,location,calls}=setup();
+  const tab={dataset:{},getAttribute:()=> 'Sur le NAS',setAttribute(){},removeAttribute(){}};
+  document.querySelector=()=>tab;
+  document.querySelectorAll=()=>tab.dataset.remixTotal?[tab]:[];
+  location.href=location.origin+'/vela/library/2?view=nas';
+  const active={n:1,counts:new Map(),headers:new Headers()};
+  session(active);
+  libraryCount();
+  assert.equal(tab.dataset.remixTotal,'…');
+  location.href=location.origin+'/vela/title/'+id+'?library=2';
+  active.counts.set(calls[0].url,{until:Date.now()+10000,text:'196'});
+  libraryCount();
+  assert.equal(tab.dataset.remixTotal,'196');
+  session({n:2,counts:new Map(),headers:new Headers()});
+  libraryCount();
+  assert.equal(tab.dataset.remixTotal,undefined);
+  assert.equal(calls.length,1);
 });
 
 test('Request stays on the authenticated Vela origin and drops unrelated headers',async()=>{
