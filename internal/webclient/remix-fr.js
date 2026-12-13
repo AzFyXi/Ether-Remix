@@ -53,6 +53,25 @@
     }
     box.insertBefore(mark,link);
   }
+  // Keep the native links, focus order and overflow menu. Limit this styling
+  // to the desktop row beside our wordmark, not Vela's hidden measuring row.
+  const desktopNav = `
+    @media (min-width: 1000px) {
+      nav .remix-home + div:has(> div > div > a[href$="/calendar"]) {
+        justify-content: center !important;
+      }
+      nav .remix-home + div > div:first-child:has(> div > a[href$="/calendar"]) {
+        background: rgba(13, 21, 35, .78);
+        border-radius: 999px;
+        box-shadow: inset 0 0 0 1px rgba(181, 211, 255, .18), 0 4px 18px rgba(0, 0, 0, .14);
+        backdrop-filter: blur(14px);
+      }
+      nav .remix-home + div > div:first-child:has(> div > a[href$="/calendar"]) > div:is(:hover, :focus-within) {
+        background: rgba(104, 186, 255, .14);
+        border-radius: 999px;
+      }
+    }
+  `;
   const jellyStyle='\
   .remix-home>div[aria-hidden=true]{display:none!important}\
   .remix-sign{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;letter-spacing:-.7px;font:650 19px/1.1 system-ui;color:#f5fbff;position:relative;padding:4px 1px 5px}\
@@ -330,6 +349,7 @@
     const style=document.createElement('style');
     style.textContent='.remix-related{padding:0 6%;min-width:0;color:inherit}.remix-related h2{font:600 clamp(21px,2.1vw,30px)/1.2 system-ui;margin:0 0 16px}.remix-track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 2px 12px;scrollbar-width:thin}.remix-track a{flex:0 0 clamp(118px,14vw,176px);scroll-snap-align:start;min-width:0;text-decoration:none;color:inherit;font:500 14px/1.35 system-ui}.remix-track img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:#222;margin-bottom:8px}.remix-track a:is(:hover,:focus-visible) img{outline:2px solid currentColor}.remix-track span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.remix-track small{opacity:.68}';
     if(colors || label) style.textContent+=jellyStyle;
+    if(colors) style.textContent+=desktopNav;
     document.head.append(style);
     translate(document.body);
     new MutationObserver(records=>{
