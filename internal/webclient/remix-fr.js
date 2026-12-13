@@ -285,6 +285,37 @@
     lastExtent=signature;
     b.click();
   }
+  function canWarm(connection){
+    return !(connection?.saveData || /^(slow-2g|2g|3g)$/.test(connection?.effectiveType));
+  }
+  // Promote only already-rendered, same-origin art near the viewport. Never
+  // synthesize image URLs or use a shared cache for private image grants.
+  const warming=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(!entry.isIntersecting)continue;
+      const img=entry.target;
+      warming.unobserve(img);
+      if(!img.isConnected || img.complete || document.hidden || !canWarm(navigator.connection)) continue;
+      const rect=entry.boundingClientRect;
+      const onScreen=rect.top<innerHeight && rect.left<innerWidth && rect.bottom>0 && rect.right>0;
+      img.fetchPriority=onScreen && rect.top<innerHeight*.6?'high':onScreen?'auto':'low';
+      if(img.loading==='lazy') img.loading='eager';
+    }
+  },{rootMargin:'160px 320px 260px 60px'});
+  const observedArt=new WeakMap();
+  function watchArt(root){
+    if(!root || root.nodeType!==1 || !canWarm(navigator.connection))return;
+    const see=img=>{
+      const path=img.getAttribute('src');
+      if(!path || img.complete || observedArt.get(img)===path)return;
+      let u;
+      try{u=new URL(path,location.href);}catch{return;}
+      if(u.origin!==location.origin || !u.pathname.startsWith(base+'v0/images/'))return;
+      observedArt.set(img,path);img.decoding='async';warming.observe(img);
+    };
+    if(root.tagName==='IMG') see(root);
+    else root.querySelectorAll('img[src]').forEach(see);
+  }
   function update() {
     pending=false;
     const b = location.pathname.startsWith(base+'library/') ? document.querySelector('button[aria-label="Afficher la suite"],button[aria-label="Show more"]') : null;
@@ -751,25 +782,32 @@
     if(colors) style.textContent+=desktopNav;
     document.head.append(style);
     translate(document.body);
+    watchArt(document.body);
     new MutationObserver(records=>{
       let changed=false;
       const roots=new Set();
       for(const m of records){
         if(!m.target.isConnected) continue;
-        if(m.type==='attributes') attrs(m.target);
+        if(m.type==='attributes' && m.attributeName==='src')watchArt(m.target);
+        else if(m.type==='attributes') attrs(m.target);
         else if(m.type==='characterData') translateText(m.target);
         else {
           changed=true;
+          for(const n of m.removedNodes){
+            if(n.nodeType!==1 || n.isConnected)continue;
+            const forget=img=>{warming.unobserve(img);observedArt.delete(img);};
+            if(n.tagName==='IMG')forget(n);else n.querySelectorAll('img').forEach(forget);
+          }
           for(const n of m.addedNodes) if(n.isConnected) roots.add(n);
         }
       }
       for(const n of roots) {
         let p=n.parentNode;
         while(p && !roots.has(p)) p=p.parentNode;
-        if(!p) translate(n);
+        if(!p){translate(n);watchArt(n);}
       }
       if(changed) schedule();
-    }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','placeholder','title']});
+    }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','placeholder','title','src']});
     document.addEventListener('scroll',()=>{if(observed) schedule();},{capture:true,passive:true});
     schedule();
   }

@@ -29,6 +29,7 @@ import (
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 	"golang.org/x/image/vector"
+	"golang.org/x/sync/singleflight"
 	_ "golang.org/x/image/webp"
 )
 
@@ -224,6 +225,7 @@ var badgeFont = sync.OnceValue(func() *opentype.Font {
 	return f
 })
 var badgeSlots = make(chan struct{}, 3)
+var badgeFlights singleflight.Group
 
 func badgeImage(p []byte, scores posterScores, cache bool) []byte {
 	digest := sha256.Sum256(p)
@@ -237,6 +239,17 @@ func badgeImage(p []byte, scores posterScores, cache bool) []byte {
 			return slot.data
 		}
 	}
+	// Share only identical authorized pixels with the same badge variant.
+	// Private no-store responses never enter the flight or the rendered cache.
+	if !cache { return drawPoster(p, scores, key, idx, false) }
+	v, _, _ := badgeFlights.Do(string(key[:]), func() (any, error) {
+		return drawPoster(p, scores, key, idx, true), nil
+	})
+	data, _ := v.([]byte)
+	return data
+}
+
+func drawPoster(p []byte, scores posterScores, key [32]byte, idx int, cache bool) []byte {
 	config, _, err := image.DecodeConfig(bytes.NewReader(p))
 	if err != nil || config.Width < 160 || config.Width > 900 || config.Height > 1500 || config.Height < config.Width || badgeFont() == nil {
 		return nil

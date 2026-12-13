@@ -25,7 +25,7 @@ function setup(){
     return {ok:true,json:async()=>({state:'pending'})};
   }};
   const scope={window,document,URL,Headers,location,crypto:require('node:crypto').webcrypto,IntersectionObserver:class{},Option:class{}};
-  vm.runInNewContext(script.replace('  function boot(){','  window.api={previewURL,requestClient,requestActions,fr,pageName};function boot(){'),scope);
+  vm.runInNewContext(script.replace('  function boot(){','  window.api={canWarm,previewURL,requestClient,requestActions,fr,pageName};function boot(){'),scope);
   return {...window.api,calls,location};
 }
 
@@ -73,6 +73,13 @@ test('No write in preview or for an existing season. A double click submits once
     assert.equal(posts,Number(enabled));
     if(enabled) assert.equal(group.children[1].textContent,'En attente de validation');
   }
+});
+
+test('Save data and slow connections keep native lazy loading',()=>{
+  const {canWarm}=setup();
+  assert.equal(canWarm({effectiveType:'4g'}),true);
+  assert.equal(canWarm({effectiveType:'3g'}),false);
+  assert.equal(canWarm({saveData:true}),false);
 });
 
 test('Only same-origin trailer grants may play',()=>{
