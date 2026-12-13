@@ -25,9 +25,41 @@ function setup(){
     return {ok:true,json:async()=>({state:'pending'})};
   }};
   const scope={window,document,URL,AbortSignal,requestAnimationFrame:()=>{},Headers,location,crypto:require('node:crypto').webcrypto,IntersectionObserver:class{},Option:class{}};
-  vm.runInNewContext(script.replace('  function boot(){','  window.api={trailerID,document,detail:data=>{current=data},renderRelated,bindVisit,canWarm,previewURL,requestClient,requestActions,fr,pageName};function boot(){'),scope);
+  vm.runInNewContext(script.replace('  function boot(){','  window.api={libraryCount,session:s=>{visit=s},countTarget,countText,trailerID,document,detail:data=>{current=data},renderRelated,bindVisit,canWarm,previewURL,requestClient,requestActions,fr,pageName};function boot(){'),scope);
   return {...window.api,calls,location};
 }
+
+test('Library badges use exact totals for the full selected scope, including zero',()=>{
+  const {countTarget,countText}=setup();
+  const target=s=>countTarget(new URL('https://test.invalid/vela/library/'+s))?.endpoint;
+  assert.equal(target('1?view=library&sort=year'),'/vela/v0/libraries/1/remix-count');
+  assert.equal(target('2?view=nas'),'/vela/v0/libraries/2/remix-count?tab=nas');
+  assert.equal(target('5102'),'/vela/v0/libraries/5102/remix-count');
+  for(const s of ['1?view=recommended','1?view=liked','1/other','1?view=saved'])assert.equal(target(s),undefined);
+  assert.equal(countText(0),'0');
+  assert.equal(countText(12345),'12\u202f345');
+  for(const n of [null,undefined,-1,1.3,'100'])assert.equal(countText(n),'');
+});
+
+test('Tab total ignores stale profile responses and reuses the visible total',async()=>{
+  const {libraryCount,session,document,location,calls}=setup();
+  const tab={dataset:{},getAttribute:()=> 'Bibliothèque',setAttribute(){},removeAttribute(){}};
+  document.querySelector=()=>tab;
+  document.querySelectorAll=()=>tab.dataset.remixTotal?[tab]:[];
+  location.href=location.origin+'/vela/library/1?view=library';
+  const active={n:1,counts:new Map(),headers:new Headers()};
+  session(active);
+  libraryCount();
+  libraryCount();
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].options.mode,'same-origin');
+  active.counts.set(calls[0].url,{until:Date.now()+10000,text:'456'});
+  libraryCount();
+  assert.equal(tab.dataset.remixTotal,'456');
+  session(null);
+  libraryCount();
+  assert.equal(tab.dataset.remixTotal,undefined);
+});
 
 test('Request stays on the authenticated Vela origin and drops unrelated headers',async()=>{
   const {requestClient,calls,location}=setup();
@@ -132,7 +164,7 @@ test('A late playback toolbar gets one technical probe, cancelled by navigation'
   const {document,detail,renderRelated,calls,location}=setup();
   let ready=false,strip=null;
   const content={querySelector:s=>s==='.remix-tech'?strip:ready?{parentElement:bar}:null};
-  const bar={parentElement:content,before:x=>{strip=x},querySelector:()=>({parentElement:bar})};
+  const bar={classList:{add:name=>assert.equal(name,'remix-detail-bar')},parentElement:content,before:x=>{strip=x},querySelector:()=>({parentElement:bar})};
   const heading={textContent:'Film',closest:()=>({firstElementChild:content})};
   document.querySelector=s=>s==='section h1'?heading:null;
   const movie={kind:'movie',local:true,id,items:[],title:'Film'};

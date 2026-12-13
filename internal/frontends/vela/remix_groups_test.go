@@ -23,6 +23,21 @@ func TestRemixFolderScope(t *testing.T) {
 	req:=httptest.NewRequest("GET","/items?tab=nas",nil)
 	if _,_,_,code:=libraryQuery(req,main,w); code!=404 { t.Fatal("unpaired tab accepted") }
 }
+func TestRemixCountScope(t *testing.T) {
+	p := frontend.Page{Items: []frontend.Title{{Key: 1}}, Total: 100}
+	if exactRemixCount(p, false) || !exactRemixCount(p, true) {
+		t.Fatal("only theme membership is complete without TotalExact")
+	}
+	p.TotalExact = true
+	if !exactRemixCount(p, false) || !exactRemixCount(frontend.Page{TotalExact: true}, false) {
+		t.Fatal("exact counts including zero should be shown")
+	}
+	p.ScanTruncated = true
+	if exactRemixCount(p, true) || exactRemixCount(p, false) {
+		t.Fatal("truncated totals should never be shown")
+	}
+}
+
 func TestRemixRelated(t *testing.T) {
 	seed := frontend.Title{Key:1,Type:frontend.TypeMovie,Title:"Un film",Genres:[]string{"A","B"}}
 	x,y,z:=seed,seed,seed

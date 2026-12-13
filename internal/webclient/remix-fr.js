@@ -337,6 +337,7 @@
     brand();
     decorateHero();
     mineButton();
+    libraryCount();
     renderRelated();
   }
   function schedule() {
@@ -578,12 +579,54 @@
     }
     return data;
   }
+  function countTarget(url){
+    if(!url.pathname.startsWith(base+'library/'))return;
+    const id=url.pathname.slice((base+'library/').length);
+    const view=url.searchParams.get('view')||'library';
+    if(!/^\d+$/.test(id) || !['library','nas'].includes(view))return;
+    return {view,endpoint:base+'v0/libraries/'+id+'/remix-count'+(view==='nas'?'?tab=nas':'')};
+  }
+  function countText(n){
+    return Number.isSafeInteger(n) && n>=0 ? n.toLocaleString('fr-FR') : '';
+  }
+  // The full tab total is independent of paging, sorting and live search.
+  // Cache only within this authenticated visit. Never hold up the poster grid.
+  function libraryCount(){
+    const target=countTarget(new URL(location.href)),session=visit;
+    const tab=target && session && document.querySelector('[role="tablist"] [role="tab"][aria-selected="true"]');
+    const active=tab && (target.view==='nas'?/^(Sur le NAS)$/:/^(Bibliothèque|Library)$/).test(tab.getAttribute('aria-label'));
+    for(const node of document.querySelectorAll('[data-remix-total]')){
+      if(!active || node!==tab || node.dataset.remixScope!==target.endpoint || node.dataset.remixVisit!==String(session.n)){
+        delete node.dataset.remixTotal;delete node.dataset.remixScope;delete node.dataset.remixVisit;
+        node.removeAttribute('aria-description');
+      }
+    }
+    if(!active)return;
+    const {endpoint}=target,cache=session.counts;
+    const entry=cache.get(endpoint);
+    if(entry && entry.until>Date.now()){
+      if(entry.text && tab.dataset.remixTotal!==entry.text){
+        tab.dataset.remixScope=endpoint;tab.dataset.remixVisit=String(session.n);
+        tab.dataset.remixTotal=entry.text;
+        tab.setAttribute('aria-description',entry.text+(entry.text==='1'?' titre':' titres')+' au total');
+      }
+      return;
+    }
+    const next={until:Date.now()+30000};
+    cache.set(endpoint,next);
+    send.call(window,endpoint,{headers:session.headers,cache:'no-store',mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(16000)})
+      .then(res=>res.ok?res.json():null).then(data=>{
+        if(visit!==session || cache.get(endpoint)!==next)return;
+        next.text=countText(data?.total);
+        if(next.text){next.until=Date.now()+120000;schedule();}
+      }).catch(()=>{});
+  }
   function bindVisit(headers){
     if(!headers.has('authorization') || !headers.has('x-vela-device-id'))return;
     if(visit && headers.get('authorization')===visit.headers.get('authorization') && headers.get('x-vela-device-id')===visit.headers.get('x-vela-device-id'))return;
     closePreview();if(tracking?.open)tracking.close();
     pendingTech=null;
-    visit={n:++visitNumber,headers,heroes:new Map(),mine:false,preview:false};
+    visit={n:++visitNumber,headers,heroes:new Map(),counts:new Map(),mine:false,preview:false};
     getVisitInfo(visit,'').catch(()=>{});
     schedule();
   }
@@ -698,6 +741,7 @@
     for(let parent=heart?.parentElement;parent && parent!==content;parent=parent.parentElement){
       const play=parent.querySelector('a[aria-label="Lecture"],a[aria-label^="Lire "],a[aria-label^="Reprendre"],a[aria-label^="Play"],a[aria-label^="Resume"]');
       if(!play) continue;
+      parent.classList.add('remix-detail-bar');
       let after=play;
       while(after.parentElement && after.parentElement!==parent) after=after.parentElement;
       return {parent,after};
@@ -846,6 +890,12 @@
       .remix-tech span{padding:5px 9px;border-radius:6px;font:650 13px/1.2 system-ui;background:#1a2e47;color:#c1eaff;border:1px solid #68cafa4d}
       .remix-tech span:first-child{color:#ebecff;background:#181f30dd;border-color:#ffffff30}
       .remix-hero-bar{flex-wrap:wrap!important;align-items:center!important}
+      .remix-detail-bar{align-items:center!important}
+      .remix-hero-bar>div:has(>a),.remix-detail-bar>div:has(>a,>button[aria-label]):not(.remix-actions),.remix-preview{
+        box-sizing:border-box!important;height:44px!important;min-height:44px!important;max-height:44px!important;padding-block:0!important
+      }
+      [role=tab][aria-selected=true][data-remix-total]{flex-direction:row!important;align-items:center!important;gap:7px!important}
+      [role=tab][aria-selected=true][data-remix-total]::after{content:attr(data-remix-total);white-space:nowrap;display:inline-block;padding:3px 7px;border-radius:20px;background:#0a1934cc;color:#f3f8ff;font:650 12px/1.2 system-ui;font-variant-numeric:tabular-nums}
       .remix-preview,.remix-trailer button{color:#fff;border:1px solid #ffffff50;border-radius:99px;background:#101b2cc9;cursor:pointer;padding:0 16px;min-height:44px;font:600 14px system-ui}
       .remix-preview:hover,.remix-preview:focus-visible,.remix-trailer button:hover{background:#324361;outline:2px solid #65caff}
       .remix-wordmark{display:none;pointer-events:none}
@@ -864,8 +914,9 @@
       .remix-actions [role=status]:empty{display:none}
       .remix-actions:has(select),.remix-actions:has([role=status]:not(:empty)){flex-basis:100%;order:10}
       .remix-actions :is(button,select){min-height:44px;padding:10px 18px;font:600 15px/1.3 system-ui;border-radius:999px;background:#242a39;color:white;border:0;cursor:pointer;max-width:100%}
-      .remix-actions button:first-of-type{background:linear-gradient(115deg,#c785e0,#40c4ff);color:#081121;font-weight:750}
-      .remix-actions:not(:has(select)) button{min-height:58px;padding-inline:24px}
+      .remix-actions button:first-of-type{background:#152640e6;border:1px solid #82c9f58c;color:#c5eaff;font-weight:650}
+      .remix-actions:not(:has(select)) button{box-sizing:border-box;height:44px;padding:0 18px;font-size:14px}
+      .remix-actions button:first-of-type:enabled:hover{background:#203d60;color:white}
       .remix-actions :disabled{opacity:.6;cursor:default}
       .remix-actions :is(button,select):is(:hover,:focus-visible){outline:2px solid #40c4ff;outline-offset:3px}
       @media(max-width:700px){
