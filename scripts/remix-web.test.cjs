@@ -25,7 +25,7 @@ function setup(){
     return {ok:true,json:async()=>({state:'pending'})};
   }};
   const scope={window,document,URL,AbortSignal,requestAnimationFrame:()=>{},Headers,location,crypto:require('node:crypto').webcrypto,IntersectionObserver:class{},Option:class{}};
-  vm.runInNewContext(script.replace('  function boot(){','  window.api={libraryCount,session:s=>{visit=s},countTarget,countText,trailerID,document,detail:data=>{current=data},renderRelated,bindVisit,canWarm,previewURL,requestClient,requestActions,fr,pageName};function boot(){'),scope);
+  vm.runInNewContext(script.replace('  function boot(){','  window.api={bannerURL,bannerWidth,libraryCount,session:s=>{visit=s},countTarget,countText,trailerID,document,detail:data=>{current=data},renderRelated,bindVisit,canWarm,previewURL,requestClient,requestActions,fr,pageName};function boot(){'),scope);
   return {...window.api,calls,location};
 }
 
@@ -132,6 +132,28 @@ test('No write in preview or for an existing season. A double click submits once
     assert.equal(posts,Number(enabled));
     if(enabled) assert.equal(group.children[1].textContent,'En attente de validation');
   }
+});
+
+test('Hero sizing accounts for cover crop and density without upscaling or wasting mobile data',()=>{
+  const {bannerWidth}=setup();
+  assert.equal(bannerWidth(1405,1018,1,1600,900,2160),2560);
+  assert.equal(bannerWidth(1920,994,1,1920,1080,2160),2560);
+  assert.equal(bannerWidth(2560,1200,1,2560,1440,2160),3840);
+  assert.equal(bannerWidth(3840,1987,1,3840,2160,2160),0);
+  assert.equal(bannerWidth(1405,1018,2,1600,900,1080),1920);
+  assert.equal(bannerWidth(390,640,1,960,540,2160),1280);
+  assert.equal(bannerWidth(390,640,3,960,540,2160),1920);
+  for(const c of [{saveData:true},{effectiveType:'3g'},{effectiveType:'2g'}])
+    assert.equal(bannerWidth(1920,994,2,1920,1080,2160,c),0);
+  assert.equal(bannerWidth(1920,1080,2,480,720,2160),0);
+});
+test('Hero reuses the same private image grant, varying only its width',()=>{
+  const {bannerURL}=setup();
+  const url='/vela/v0/images/sample?h=2160&w=1600';
+  const hd=s=>bannerURL(s,1405,1018,1,1600,900);
+  assert.equal(hd(url),'https://test.invalid/vela/v0/images/sample?h=2160&w=2560');
+  for(const s of ['https://other.invalid'+url,'/other'+url,url+'&blur=1',url+'&w=20',url.replace('2160','900'),url.replace('1600','2560')])
+    assert.equal(hd(s),undefined);
 });
 
 test('Save data and slow connections keep native lazy loading',()=>{
