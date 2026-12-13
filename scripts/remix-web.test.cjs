@@ -5,6 +5,10 @@ const id='a'.repeat(32);
 class Element {
   children=[]; isConnected=true; disabled=false; dataset={}; style={};
   constructor(tag){this.tag=tag;}
+  insertBefore(child,next){
+    this.children=this.children.filter(c=>c!==child);
+    this.children.splice(this.children.indexOf(next),0,child);
+  }
   setAttribute(k,v){this[k]=v;}
   append(...args){this.children.push(...args);}
   add(option){this.append(option);}
@@ -69,6 +73,18 @@ test('No write in preview or for an existing season. A double click submits once
     assert.equal(posts,Number(enabled));
     if(enabled) assert.equal(group.children[1].textContent,'En attente de validation');
   }
+});
+
+test('The request button follows Play in its toolbar',()=>{
+  const {requestActions}=setup();
+  const bar=new Element('div'),play=new Element('a'),heart=new Element('button');
+  bar.append(play,heart);
+  play.parentElement=bar;
+  play.nextSibling=heart;
+  requestActions(bar,{after:play,series:false});
+  assert.equal(bar.children.length,3);
+  assert.equal(bar.children[1].children[0].textContent,'Demander le film');
+  assert.equal(bar.children[2],heart);
 });
 
 test('Missing integration stays hidden and the French labels remain active',()=>{

@@ -331,7 +331,7 @@ func serveReleaseIcon(w http.ResponseWriter, r *http.Request, root *os.Root, dir
 func serveFallbackVelaManifest(w http.ResponseWriter, r *http.Request, brand VelaBrand) {
 	basePath := velaBasePath(brand)
 	base := []byte(`{"id":"/vela","name":"Vela","short_name":"Vela","start_url":"/vela","scope":"/vela","display":"standalone","theme_color":"#090B0E","background_color":"#090B0E"}`)
-	patched := patchVelaManifest(base, strings.TrimSpace(brand.AppName), brand.IconVersion != "", basePath)
+	patched := patchVelaManifest(base, remixWebName(brand.AppName), brand.IconVersion != "", basePath)
 	sum := sha256.Sum256(append(append([]byte(nil), patched...), ("\x00" + brand.IconVersion)...))
 	writeNoCacheDoc(w, r, velaShellDoc{
 		contentType: "application/manifest+json; charset=utf-8",
@@ -341,7 +341,7 @@ func serveFallbackVelaManifest(w http.ResponseWriter, r *http.Request, brand Vel
 }
 
 func serveBrandedVelaDoc(w http.ResponseWriter, r *http.Request, root *os.Root, dir, file string, info os.FileInfo, brand VelaBrand) {
-	appName := strings.TrimSpace(brand.AppName)
+	appName := remixWebName(brand.AppName)
 	basePath := velaBasePath(brand)
 	key := velaShellKey{
 		dir:         dir,
@@ -445,6 +445,23 @@ const velaStartupIndicator = `<style>
 <noscript><style>#root:empty::before { display: none; }</style></noscript>
 `
 
+func remixWebName(name string) string {
+	if os.Getenv("VELA_WEB_FR") == "1" && os.Getenv("VELA_WEB_LABEL") == "Jellyfin" {
+		return "Jellyfin"
+	}
+	return strings.TrimSpace(name)
+}
+
+// Cover both the empty Expo root and Vela's first render. Retain the native
+// progressbar and its exit animation, never cover a login or error dialog.
+const jellyfinLaunch = `<style>
+#root:empty,[data-testid="vela-launch"][role="progressbar"]{background:#101827!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+#root:empty{height:100dvh}
+[data-testid="vela-launch"][role="progressbar"]>div{visibility:hidden!important}
+#root:empty::before,[data-testid="vela-launch"][role="progressbar"]::before{content:"";width:76px;height:68px;flex-shrink:0;clip-path:polygon(0 5%,32% 5%,53% 54%,75% 5%,100% 5%,58% 98%,46% 98%);background:linear-gradient(120deg,#aa5cc3 10%,#40c4ff 85%)}
+#root:empty::after,[data-testid="vela-launch"][role="progressbar"]::after{content:"Jellyfin";font:650 34px/1.1 system-ui;letter-spacing:-1px;color:#f5fbff}
+</style>`
+
 func patchVelaHTML(raw []byte, appName string, hasCustomIcon, iconIsSVG bool, basePath string) []byte {
 	out := raw
 	if os.Getenv("VELA_WEB_FR") == "1" {
@@ -457,7 +474,12 @@ func patchVelaHTML(raw []byte, appName string, hasCustomIcon, iconIsSVG bool, ba
 	// The release's Expo mount starts empty. Its first render removes
 	// the indicator through :empty, without a timer or a script.
 	if bytes.Contains(out, []byte(`<div id="root"></div>`)) {
-		out = bytes.Replace(out, []byte("</head>"), []byte(velaStartupIndicator+"</head>"), 1)
+		indicator := velaStartupIndicator
+		if os.Getenv("VELA_WEB_FR") == "1" && os.Getenv("VELA_WEB_LABEL") == "Jellyfin" {
+			indicator = jellyfinLaunch
+			appName = "Jellyfin"
+		}
+		out = bytes.Replace(out, []byte("</head>"), []byte(indicator+"</head>"), 1)
 	}
 	if appName != "" {
 		out = patchVelaHTMLTitle(out, appName)

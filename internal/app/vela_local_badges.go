@@ -5,6 +5,7 @@ import (
 
 	"github.com/braedonsaunders/ether/internal/core"
 	"github.com/braedonsaunders/ether/internal/pse/localmedia"
+	"github.com/braedonsaunders/ether/internal/watchlist"
 )
 
 // Called only with an already authorized Vela page. Never return paths.
@@ -20,4 +21,12 @@ func (s *surfaceExperience) VelaRecentLocal(ctx context.Context, v *core.Viewer)
 		return nil
 	}
 	return localmedia.RecentKeysForViewer(ctx, s.localBadgeDB, v.ID)
+}
+
+// Membership only. The caller must intersect with the viewer's library.
+func (s *surfaceExperience) VelaWatchKeys(ctx context.Context, v *core.Viewer) ([]core.RatingKey, error) {
+	if s == nil || s.protocol != "vela" || s.localBadgeDB == nil || v == nil || v.ID <= 0 {
+		return nil, core.ErrNotAvailable
+	}
+	return watchlist.ExportKeys(ctx, s.localBadgeDB, v.ID)
 }

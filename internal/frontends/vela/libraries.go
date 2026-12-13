@@ -60,6 +60,13 @@ func defaultDirectionForSort(sorts []object, sort, preferred string) string {
 
 func (i *instance) offeredLibraryWire(view frontend.View) object {
 	wire := libraryWire(view)
+	if personalView(view) {
+		tabs := wire["tabs"].([]object)
+		if i.offersFavorites() {
+			tabs = append(tabs, personalTab("liked", "Favoris"))
+		}
+		wire["tabs"] = append(tabs, personalTab("saved", "Ma liste"))
+	}
 	if !i.offersFavorites() {
 		delete(wire["browse"].(object)["filters"].(object), "favorite")
 	}
@@ -632,6 +639,11 @@ func (i *instance) libraryItems(w http.ResponseWriter, r *http.Request) {
 	if folder != "" && r.URL.Query().Get("tab") == "nas" {
 		view.Tabs = []frontend.ViewTab{{ID:"nas", Kind:"view", Layout:"grid", Search:true}}
 	}
+	tab := r.URL.Query().Get("tab")
+	personal := personalView(view) && (tab == "saved" || (tab == "liked" && i.offersFavorites()))
+	if personal {
+		view.Tabs = []frontend.ViewTab{{ID: tab, Kind: "view", Layout: "grid", Search: true}}
+	}
 	q, sort, direction, errCode := libraryQuery(r, view, library)
 	if errCode == 404 {
 		problem(w, 404, "not-found", "not_found")
@@ -645,6 +657,29 @@ func (i *instance) libraryItems(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, err, r)
 		return
+	}
+	if personal {
+		if tab == "liked" {
+			yes := true
+			q.Favorite = &yes
+		} else {
+			reader, ok := i.host.Experience.(watchKeysReader)
+			if !ok {
+				i.unavailable(w, r)
+				return
+			}
+			keys, e := reader.VelaWatchKeys(r.Context(), v)
+			if e != nil {
+				fail(w, e, r)
+				return
+			}
+			if len(keys) == 0 {
+				w.Header().Set("Cache-Control", "private, no-store")
+				cache(w, r, object{"library": library, "items": []object{}, "sort": sort, "direction": direction, "continuation": "exhausted", "total": 0})
+				return
+			}
+			q.Filter.IncludeKeys = keys
+		}
 	}
 	c, err := i.readLiveCursor(r, scope, hashJSON([]any{"library-items", id, folder, r.URL.Query().Get("tab"), q, q.Filter.TabRules, q.Filter.TabFallback}))
 	if err != nil {

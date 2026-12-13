@@ -48,9 +48,6 @@
     mark.setAttribute('aria-hidden','true');
     const glyph=document.createElement('i');
     mark.append(glyph,document.createTextNode(label||'Vela'));
-    if(label && label!=='Vela') {
-      const by=document.createElement('small');by.textContent='Vela';mark.append(by);
-    }
     box.insertBefore(mark,link);
   }
   // Keep the native links, focus order and overflow menu. Limit this styling
@@ -75,7 +72,7 @@
   const jellyStyle='\
   .remix-home>div[aria-hidden=true]{display:none!important}\
   .remix-sign{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;letter-spacing:-.7px;font:650 19px/1.1 system-ui;color:#f5fbff;position:relative;padding:4px 1px 5px}\
-  .remix-sign small{font:650 8px/1 system-ui;color:#91cbff;letter-spacing:1px;text-transform:uppercase;align-self:flex-end;margin-bottom:2px}\
+  .remix-sign i{flex-shrink:0}\
   .remix-sign i{width:26px;height:24px;display:inline-block;background:linear-gradient(120deg,#aa5cc3 10%,#40c4ff 85%);clip-path:polygon(0 5%,32% 5%,53% 54%,75% 5%,100% 5%,58% 98%,46% 98%)}\
   @media(max-width:1050px){.remix-sign small{display:none}.remix-sign{font-size:16px}}\
   @media(max-width:540px){.remix-sign{font-size:0;gap:0}}\
@@ -183,6 +180,10 @@
     'System':'Système','Dropped frames':'Images perdues', 'Resolution':'Résolution','Output':'Sortie', 'Bitrate':'Débit',
     'Close playback info':'Fermer les infos de lecture', 'Watch later':'À voir plus tard', 'No results.':'Aucun résultat.',
     'More options':'Plus d’options', 'Mark watched':'Marquer comme vu', 'Enable subtitles':'Activer les sous-titres',
+    'Vela is loading':'Chargement de Jellyfin','Read full description':'Lire le résumé complet',
+    'YOUR LIBRARY':'VOTRE BIBLIOTHÈQUE','New playlist name':'Nom de la liste de lecture','New playlist':'Nouvelle liste de lecture',
+    'Manage playlist':'Gérer la liste de lecture','Open Favorites':'Ouvrir les favoris','Library toolbar':'Outils de la bibliothèque',
+    'Speed':'Vitesse','Chapters':'Chapitres','Sleep timer':'Minuterie de veille','Picture in picture':'Image dans l’image','Fullscreen':'Plein écran',
     'Release year':'Année de sortie','Most popular':'Les plus populaires', 'Sort order':'Ordre de tri', 'Release Date':'Date de sortie'
   }));
   function fr(s) {
@@ -335,11 +336,13 @@
     if(!links) return;
     const actions=document.createElement('div'),open=document.createElement('button'),status=document.createElement('span');
     actions.className='remix-actions';
+    actions.dataset.for=titleID();
     open.type='button';
     open.textContent=links.series?'Demander une saison':'Demander le film';
     status.setAttribute('role','status');
     actions.append(open,status);
     row.append(actions);
+    if(links.after && links.after.parentElement===row) row.insertBefore(actions,links.after.nextSibling);
     open.onclick=async()=>{
       open.disabled=true;
       status.textContent='Vérification de la disponibilité…';
@@ -384,21 +387,47 @@
       }catch{status.textContent=requestLabels.unavailable;open.disabled=false;}
     };
   }
+  // Place the request beside the actual playback control, not a global
+  // navigation link or the hidden toolbar of another detail page.
+  function actionBar(content){
+    const heart=content.querySelector('button[aria-label*="favoris"],button[aria-label*="ma liste"],button[aria-label*="watchlist"],button[aria-label*="favorite"]');
+    for(let parent=heart?.parentElement;parent && parent!==content;parent=parent.parentElement){
+      const play=parent.querySelector('a[aria-label="Lecture"],a[aria-label^="Lire "],a[aria-label^="Reprendre"],a[aria-label^="Play"],a[aria-label^="Resume"]');
+      if(!play) continue;
+      let after=play;
+      while(after.parentElement && after.parentElement!==parent) after=after.parentElement;
+      return {parent,after};
+    }
+    return null;
+  }
   function renderRelated(){
     const id=titleID();
     if(current && current.id!==id) current=null;
     let existing=document.querySelector('.remix-related');
     if(existing && existing.dataset.for!==id) {existing.remove();existing=null;}
-    if(!current || (!current.items.length && !current.requests && !current.info)) return;
-    if(existing?.querySelector('.remix-actions select')) return;
+    let actions=document.querySelector('.remix-actions');
+    if(actions && actions.dataset.for!==id){actions.remove();actions=null;}
+    if(!current) return;
+    if(actions && !current.requests){actions.remove();actions=null;}
     const content=document.querySelector('section h1')?.closest('section')?.firstElementChild;
     if(!content || document.querySelector('section h1')?.textContent.trim()!==current.title?.trim()) return;
+    if(current.requests && !actions){
+      const anchor=actionBar(content);
+      if(!anchor) return;
+      requestActions(anchor.parent,{...current.requests,after:anchor.after});
+    }else if(actions && current.requests && !actions.querySelector('select,button:disabled')){
+      const anchor=actionBar(content);
+      if(anchor && !actions.querySelector('[role="status"]')?.textContent){
+        actions.remove();
+        requestActions(anchor.parent,{...current.requests,after:anchor.after});
+      }
+    }
+    if(!current.items.length && !current.info){current=null;return;}
     const row=document.createElement('div');
     row.className='remix-related';
     row.dataset.for=id;
     row.setAttribute('role','region');
-    row.setAttribute('aria-label','Demandes et recommandations');
-    requestActions(row,current.requests);
+    row.setAttribute('aria-label','Informations et recommandations');
     const info=current.info;
     if(info){
       const facts=document.createElement('dl');
@@ -448,7 +477,17 @@
     document.documentElement.lang='fr';
     const style=document.createElement('style');
     style.textContent='.remix-related{padding:0 6%;min-width:0;color:inherit}.remix-related h2{font:600 clamp(21px,2.1vw,30px)/1.2 system-ui;margin:0 0 16px}.remix-track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 2px 12px;scrollbar-width:thin}.remix-track a{flex:0 0 clamp(118px,14vw,176px);scroll-snap-align:start;min-width:0;text-decoration:none;color:inherit;font:500 14px/1.35 system-ui}.remix-track img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:#222;margin-bottom:8px}.remix-track a:is(:hover,:focus-visible) img{outline:2px solid currentColor}.remix-track span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.remix-track small{opacity:.68}';
-    style.textContent+='.remix-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0 24px;font:500 14px/1.35 system-ui}.remix-actions :is(button,select){padding:12px 18px;font:600 15px/1.3 system-ui;border-radius:28px;background:#242a39;color:white;border:0;cursor:pointer;max-width:100%}.remix-actions button:first-of-type{background:linear-gradient(105deg,#763cb2,#006c99)}.remix-actions :disabled{opacity:.55;cursor:default}.remix-actions :is(button,select):is(:hover,:focus-visible){outline:2px solid currentColor;outline-offset:3px}';
+    style.textContent+=`
+      .remix-actions{display:flex;flex-flow:row wrap;align-items:center;gap:10px;max-width:100%;font:500 14px/1.35 system-ui}
+      .remix-actions [role=status]:empty{display:none}
+      .remix-actions:has(select),.remix-actions:has([role=status]:not(:empty)){flex-basis:100%;order:10}
+      .remix-actions :is(button,select){min-height:44px;padding:10px 18px;font:600 15px/1.3 system-ui;border-radius:999px;background:#242a39;color:white;border:0;cursor:pointer;max-width:100%}
+      .remix-actions button:first-of-type{background:linear-gradient(115deg,#c785e0,#40c4ff);color:#081121;font-weight:750}
+      .remix-actions:not(:has(select)) button{min-height:58px;padding-inline:24px}
+      .remix-actions :disabled{opacity:.6;cursor:default}
+      .remix-actions :is(button,select):is(:hover,:focus-visible){outline:2px solid #40c4ff;outline-offset:3px}
+      @media(max-width:700px){.remix-actions:not(:has(select)) button{min-height:44px;padding-inline:15px;font-size:14px}}
+    `;
     style.textContent+='.remix-facts{display:flex;flex-wrap:wrap;gap:14px 36px;margin:0 0 24px;font:500 16px/1.35 system-ui}.remix-facts dt{color:#8edbff;font-size:13px;font-weight:600}.remix-facts dd{margin:4px 0 0}.remix-track small{display:block;white-space:normal}.remix-related{padding-bottom:32px}';
     if(colors || label) style.textContent+=jellyStyle;
     if(colors) style.textContent+=desktopNav;
