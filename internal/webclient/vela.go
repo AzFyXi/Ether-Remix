@@ -115,6 +115,7 @@ func ServeVelaBrand(w http.ResponseWriter, r *http.Request, dir, appName string)
 // ServeVelaWithBrand serves the installed Vela build with dynamic branding for
 // index.html, manifest.webmanifest, and PWA/favicon icons.
 func ServeVelaWithBrand(w http.ResponseWriter, r *http.Request, dir string, brand VelaBrand) {
+	brand = privateBrand(brand)
 	if r.Method != "GET" && r.Method != "HEAD" {
 		http.Error(w, "Method not allowed", 405)
 		return
@@ -484,6 +485,10 @@ func patchVelaHTML(raw []byte, appName string, hasCustomIcon, iconIsSVG bool, ba
 	if appName != "" {
 		out = patchVelaHTMLTitle(out, appName)
 	}
+	if remixWebName("")=="Jellyfin" {
+		meta := `<meta name="apple-mobile-web-app-title" content="Jellyfin"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#101827">`
+		out = bytes.Replace(out, []byte("</head>"), []byte(meta+"</head>"), 1)
+	}
 	if hasCustomIcon && !iconIsSVG {
 		out = patchVelaHTMLFavicon(out, basePath)
 	}
@@ -594,6 +599,15 @@ func patchVelaManifest(raw []byte, appName string, hasCustomIcon bool, basePath 
 				}
 			}
 		}
+	}
+	if remixWebName("")=="Jellyfin" {
+		for k,v:=range map[string]string{
+			"display":"standalone","start_url":basePath,"scope":basePath,"id":basePath,
+			"background_color":"#101827","theme_color":"#101827","lang":"fr",
+			"description":"Films, séries et listes personnelles sur ton serveur privé.",
+		} { manifest[k],_=json.Marshal(v) }
+		delete(manifest,"display_override")
+		delete(manifest,"prefer_related_applications")
 	}
 	if hasCustomIcon {
 		if encodedIcons, err := json.Marshal(brandedManifestIconsFor(basePath)); err == nil {
