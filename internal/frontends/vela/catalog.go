@@ -327,6 +327,9 @@ func (i *instance) titlesWithUserData(r *http.Request, v *frontend.Viewer, token
 			}
 		}
 		item := titleWireForRegions(t, regions)
+		if frenchWeb() && local[t.Key] == "NAS" {
+			item["remixLocal"] = true
+		}
 		i.projectClientResume(r, v, token, t.Key, item)
 		i.projectDisc(item, v.ID, t.Key)
 		if l, ok := loud[t.Key]; ok {
@@ -1272,6 +1275,9 @@ func (i *instance) detail(w http.ResponseWriter, r *http.Request) {
 	}
 	i.warmDetail(r, v, d)
 	if frenchWeb() && !d.Title.Key.IsPluginKey() && (d.Title.Type == frontend.TypeMovie || d.Title.Type == frontend.TypeShow) {
+		if links := remixRequests(d.Title, ts[0]["remixLocal"] == true); links != nil {
+			out["remixRequests"] = links
+		}
 		if related := i.remixRelated(r, v, t, d.Title); len(related) > 0 {
 			out["remixRelated"] = related
 		}
