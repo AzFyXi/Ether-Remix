@@ -355,7 +355,7 @@
     if(previewBox?.open) previewBox.close();
   }
   async function showTrailer(id,name,active){
-    if(active!==visit || previewBox || !active.heroes.has(id)) return;
+    if((active!==visit && active.preview!==false) || previewBox || !active.heroes.has(id)) return;
     const modal=document.createElement('dialog'),close=document.createElement('button'),status=document.createElement('p'),heading=document.createElement('strong');
     previewBox=modal;
     modal.className='remix-trailer';
@@ -414,16 +414,22 @@
     }catch{stop();unavailable();}
   }
   function decorateHero(){
-    if(!visit || ![base,base.slice(0,-1)].includes(location.pathname)){closePreview();return;}
+    if(![base,base.slice(0,-1)].includes(location.pathname)){closePreview();return;}
     const h=document.querySelector('main h1'),box=h?.parentElement?.parentElement?.parentElement;
     const more=box?.querySelector('a[href*="/title/"]');
     if(!more) return;
     const id=new URL(more.href).pathname.split('/').pop();
-    const meta=visit.heroes.get(id),bar=more.parentElement.parentElement;
-    if(!meta || !/^[0-9a-f]{32}$/i.test(id)) return;
-    const tag=visit.n+':'+id;
+    if(!/^[0-9a-f]{32}$/i.test(id)) return;
+    const bar=more.parentElement.parentElement;
+    const meta=visit?.heroes.get(id)||{name:h.textContent.trim().replace(/\s+/g,' ')};
+    const tag=(visit?.n||0)+':'+id;
+    if(visit && !visit.heroes.has(id)){
+      if(visit.heroes.size>=12) visit.heroes.clear();
+      visit.heroes.set(id,meta);
+      refreshBanner(id,visit,meta);
+    }
     const old=bar.querySelector('.remix-preview');
-    if(old?.dataset.key===tag) return;
+    if(old?.dataset.key===tag && old.dataset.logo===String(!!meta.logo)) return;
     old?.remove();
     const wrap=h.parentElement;
     wrap.querySelector('.remix-wordmark')?.remove();
@@ -435,7 +441,14 @@
     }
     const button=document.createElement('button');
     button.className='remix-preview';button.dataset.key=tag;button.textContent='▷  Bande-annonce';
-    button.onclick=()=>showTrailer(id,meta.name,visit);
+    button.dataset.logo=String(!!meta.logo);
+    button.onclick=()=>{
+      if(visit?.heroes.has(id))showTrailer(id,meta.name,visit);
+      else {
+        const bare={preview:false,headers:new Headers(),heroes:new Map([[id,meta]])};
+        showTrailer(id,meta.name,bare);
+      }
+    };
     bar.classList.add('remix-hero-bar');bar.append(button);
   }
   let tracking=null;
@@ -494,31 +507,46 @@
     b.onclick=()=>showMine(visit);
     search.parentElement.before(b);
   }
-  function rememberHome(response,args,n){
-    const headers=localHeaders(args);
-    return response.clone().json().then(data=>{
-      if(n!==visitNumber) return;
-      const heroes=new Map();
-      for(const row of data.heroes||[]){
-        const t=row.title;
-        if(t?.id) heroes.set(t.id,{name:t.name,logo:data.remixLogos?.[t.id]});
-      }
-      visit={n,mine:data.remixMine===true,headers,heroes,preview:data.capabilities?.features?.trailerPreview?.available??data.capabilities?.trailerPreview?.available??true};
+  async function refreshBanner(id,session,meta){
+    try{
+      const data=await getVisitInfo(session,id);
+      if(visit!==session || !data)return;
+      meta.logo=data.logo;
       schedule();
-    });
+    }catch{}
+  }
+  async function getVisitInfo(session,id){
+    const res=await send.call(window,base+'v0/remix-visit'+(id?'?title='+id:''),{headers:session.headers,cache:'no-store',mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(6000)});
+    if(!res.ok)return;
+    const data=await res.json();
+    if(visit===session){
+      session.mine=data.mine===true;
+      session.preview=data.preview===true;
+      schedule();
+    }
+    return data;
+  }
+  function bindVisit(headers){
+    if(!headers.has('authorization') || !headers.has('x-vela-device-id'))return;
+    if(visit && headers.get('authorization')===visit.headers.get('authorization') && headers.get('x-vela-device-id')===visit.headers.get('x-vela-device-id'))return;
+    closePreview();if(tracking?.open)tracking.close();
+    visit={n:++visitNumber,headers,heroes:new Map(),mine:false,preview:false};
+    getVisitInfo(visit,'').catch(()=>{});
+    schedule();
   }
   const send=window.fetch;
   window.fetch=function(...args) {
     const path=new URL(args[0]?.url||args[0],location.href);
-    const bootstrap=path.origin===location.origin && path.pathname===base+'v0/bootstrap';
-    const epoch=bootstrap?++visitNumber:visitNumber;
-    if(bootstrap || (path.origin===location.origin && /\/(logout|sign-out|switch-profile)$/.test(path.pathname))){
+    const local=path.origin===location.origin && path.pathname.startsWith(base+'v0/');
+    if(local && path.pathname.startsWith(base+'v0/auth/')){
       visit=null;closePreview();if(tracking?.open)tracking.close();schedule();
+    }else if(local && !path.pathname.startsWith(base+'v0/images/')){
+      bindVisit(localHeaders(args));
     }
     const result=send.apply(this,args);
     result.then(response=>{
       if(!response.url) return;
-      if(bootstrap && response.ok && new URL(response.url).origin===location.origin) return rememberHome(response,args,epoch);
+      // The signed-in page may be restored from a validated HTTP 304.
       const u=new URL(response.url);
       if(u.origin===location.origin && u.pathname===base+'v0/playback') return playbackStatus(response);
       if(!response.ok || u.origin!==location.origin || u.pathname!==base+'v0/titles/'+titleID() || !titleID()) return;

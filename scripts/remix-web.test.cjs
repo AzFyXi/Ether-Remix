@@ -24,8 +24,8 @@ function setup(){
     calls.push({url,options});
     return {ok:true,json:async()=>({state:'pending'})};
   }};
-  const scope={window,document,URL,Headers,location,crypto:require('node:crypto').webcrypto,IntersectionObserver:class{},Option:class{}};
-  vm.runInNewContext(script.replace('  function boot(){','  window.api={canWarm,previewURL,requestClient,requestActions,fr,pageName};function boot(){'),scope);
+  const scope={window,document,URL,AbortSignal,requestAnimationFrame:()=>{},Headers,location,crypto:require('node:crypto').webcrypto,IntersectionObserver:class{},Option:class{}};
+  vm.runInNewContext(script.replace('  function boot(){','  window.api={bindVisit,canWarm,previewURL,requestClient,requestActions,fr,pageName};function boot(){'),scope);
   return {...window.api,calls,location};
 }
 
@@ -80,6 +80,19 @@ test('Save data and slow connections keep native lazy loading',()=>{
   assert.equal(canWarm({effectiveType:'4g'}),true);
   assert.equal(canWarm({effectiveType:'3g'}),false);
   assert.equal(canWarm({saveData:true}),false);
+});
+
+test('Bootstrap revalidation needs no JSON clone and only binds one visit per login',()=>{
+  const {bindVisit,calls}=setup();
+  const h=new Headers({'X-Vela-Device-Id':'test'});
+  bindVisit(h);
+  assert.equal(calls.length,0);
+  h.set('Authorization','Bearer fixture');
+  bindVisit(h);bindVisit(h);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].url,'/vela/v0/remix-visit');
+  assert.equal(calls[0].options.mode,'same-origin');
+  assert.equal(calls[0].options.cache,'no-store');
 });
 
 test('Only same-origin trailer grants may play',()=>{
