@@ -10,23 +10,48 @@ import (
 	"github.com/braedonsaunders/ether/internal/frontend"
 )
 
+func sharedCredit(a, b []frontend.Person) string {
+	for _, x := range a[:min(len(a), 6)] {
+		for _, y := range b[:min(len(b), 6)] {
+			if x.Name != "" && ((x.TMDB > 0 && x.TMDB == y.TMDB) ||
+				((x.TMDB == 0 || y.TMDB == 0) && x.Name == y.Name)) {
+				return x.Name
+			}
+		}
+	}
+	return ""
+}
+
+func remixAffinity(seed, t frontend.Title) (int, string) {
+	if seed.CollectionID > 0 && seed.CollectionID == t.CollectionID {
+		return 60, "Même saga"
+	}
+	if name := sharedCredit(seed.Directors, t.Directors); name != "" {
+		return 9, "De " + name
+	}
+	if name := sharedCredit(seed.Cast, t.Cast); name != "" {
+		return 4, "Avec " + name
+	}
+	return 0, ""
+}
+
 func remixRank(seed frontend.Title, candidates []frontend.Title) []frontend.Title {
 	seen := map[frontend.RatingKey]bool{seed.Key:true}
 	scores := make(map[frontend.RatingKey]int)
 	out := []frontend.Title{}
 	for _, t := range candidates {
-		if seen[t.Key] || t.Type != seed.Type || t.Title == "" {
+		if t.Adult || seen[t.Key] || t.Type != seed.Type || t.Title == "" {
 			continue
 		}
 		seen[t.Key] = true
-		n := 0
+		n, _ := remixAffinity(seed, t)
 		for _, g := range seed.Genres {
 			if slices.Contains(t.Genres, g) { n += 3 }
 		}
 		for _, k := range seed.Keywords {
 			if slices.Contains(t.Keywords, k) { n += 2 }
 		}
-		if base, _, _ := strings.Cut(seed.Title, " :"); len(base) >= 4 && strings.HasPrefix(t.Title, base) { n += 6 }
+		if base, _, ok := strings.Cut(seed.Title, " :"); ok && len(base) >= 4 && strings.HasPrefix(t.Title, base+" :") { n += 6 }
 		if n == 0 && len(seed.Genres)>0 { continue }
 		scores[t.Key] = n
 		out = append(out, t)
@@ -60,12 +85,16 @@ func (i *instance) remixRelated(r *http.Request, v *frontend.Viewer, token strin
 	items, err := i.titles(r.WithContext(ctx), v, token, ranked)
 	if err != nil { return nil }
 	out := []object{}
-	for _, t := range items {
+	for idx, t := range items {
+		reason := ""
+		if idx < len(ranked) {
+			_, reason = remixAffinity(seed, ranked[idx])
+		}
 		art, _ := t["artwork"].([]object)
 		for _, image := range art {
 			sizes, _ := image["sizes"].([]object)
 			if image["kind"] == frontend.ImagePoster && len(sizes)>0 {
-				out = append(out, object{"id":t["id"], "name":t["name"], "year":t["year"], "poster":sizes[0]["url"]})
+				out = append(out, object{"id":t["id"], "name":t["name"], "year":t["year"], "poster":sizes[0]["url"], "reason":reason})
 				break
 			}
 		}

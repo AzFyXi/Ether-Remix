@@ -1275,6 +1275,9 @@ func (i *instance) detail(w http.ResponseWriter, r *http.Request) {
 	}
 	i.warmDetail(r, v, d)
 	if frenchWeb() && !d.Title.Key.IsPluginKey() && (d.Title.Type == frontend.TypeMovie || d.Title.Type == frontend.TypeShow) {
+		if d.Title.CollectionName != "" || (d.Title.OriginalTitle != "" && d.Title.OriginalTitle != d.Title.Title) {
+			out["remixInfo"] = object{"saga": d.Title.CollectionName, "original": d.Title.OriginalTitle}
+		}
 		if target := remixRequests(d.Title, ts[0]["remixLocal"] == true); target != nil && requestAccount(v.ID) > 0 {
 			out["remixRequests"] = object{"series": target["series"]}
 		}

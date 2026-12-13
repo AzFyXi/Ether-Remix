@@ -303,7 +303,7 @@
       return response.clone().json().then(data=>{
         if(titleID()!==id || data.title?.id!==id) return;
         const requests=data.remixRequests?{series:data.remixRequests.series,call:requestClient(id,args)}:null;
-        current={id,items:Array.isArray(data.remixRelated)?data.remixRelated:[],requests};
+        current={id,items:Array.isArray(data.remixRelated)?data.remixRelated:[],requests,info:data.remixInfo,title:data.title.name};
         schedule();
       });
     }).catch(()=>{});
@@ -388,7 +388,7 @@
     if(current && current.id!==id) current=null;
     const existing=document.querySelector('.remix-related');
     if(existing && existing.dataset.for!==id) existing.remove();
-    if(!current || existing || (!current.items.length && !current.requests)) return;
+    if(!current || existing || (!current.items.length && !current.requests && !current.info)) return;
     const content=document.querySelector('section h1')?.closest('section')?.firstElementChild;
     if(!content) return;
     const row=document.createElement('div');
@@ -397,6 +397,20 @@
     row.setAttribute('role','region');
     row.setAttribute('aria-label','Demandes et recommandations');
     requestActions(row,current.requests);
+    const info=current.info;
+    if(info){
+      const facts=document.createElement('dl');
+      facts.className='remix-facts';
+      for(const [name,value] of [['Saga',info.saga],['Titre original',info.original!==current.title?info.original:null]]){
+        if(!value) continue;
+        const pair=document.createElement('div'),label=document.createElement('dt'),data=document.createElement('dd');
+        label.textContent=name;
+        data.textContent=value;
+        pair.append(label,data);
+        facts.append(pair);
+      }
+      if(facts.childElementCount) row.append(facts);
+    }
     const heading=document.createElement('h2');
     heading.textContent='Dans le même genre';
     const track=document.createElement('div');
@@ -412,7 +426,11 @@
       img.src=item.poster;
       label.textContent=item.name;
       a.append(img,label);
-      if(item.year) {const year=document.createElement('small');year.textContent=String(item.year);a.append(year);}
+      if(item.year || item.reason) {
+        const year=document.createElement('small');
+        year.textContent=[item.year,item.reason].filter(Boolean).join(' · ');
+        a.append(year);
+      }
       track.append(a);
     }
     if(track.childElementCount) row.append(heading,track);
@@ -425,6 +443,7 @@
     const style=document.createElement('style');
     style.textContent='.remix-related{padding:0 6%;min-width:0;color:inherit}.remix-related h2{font:600 clamp(21px,2.1vw,30px)/1.2 system-ui;margin:0 0 16px}.remix-track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 2px 12px;scrollbar-width:thin}.remix-track a{flex:0 0 clamp(118px,14vw,176px);scroll-snap-align:start;min-width:0;text-decoration:none;color:inherit;font:500 14px/1.35 system-ui}.remix-track img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:#222;margin-bottom:8px}.remix-track a:is(:hover,:focus-visible) img{outline:2px solid currentColor}.remix-track span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.remix-track small{opacity:.68}';
     style.textContent+='.remix-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0 24px;font:500 14px/1.35 system-ui}.remix-actions :is(button,select){padding:12px 18px;font:600 15px/1.3 system-ui;border-radius:28px;background:#242a39;color:white;border:0;cursor:pointer;max-width:100%}.remix-actions button:first-of-type{background:linear-gradient(105deg,#763cb2,#006c99)}.remix-actions :disabled{opacity:.55;cursor:default}.remix-actions :is(button,select):is(:hover,:focus-visible){outline:2px solid currentColor;outline-offset:3px}';
+    style.textContent+='.remix-facts{display:flex;flex-wrap:wrap;gap:14px 36px;margin:0 0 24px;font:500 16px/1.35 system-ui}.remix-facts dt{color:#8edbff;font-size:13px;font-weight:600}.remix-facts dd{margin:4px 0 0}.remix-track small{display:block;white-space:normal}.remix-related{padding-bottom:32px}';
     if(colors || label) style.textContent+=jellyStyle;
     if(colors) style.textContent+=desktopNav;
     document.head.append(style);
