@@ -1140,6 +1140,9 @@ func (i *instance) buildBootstrap(r *http.Request, v *frontend.Viewer, t string,
 		"appearance":    json.RawMessage(appDoc.payload),
 		"rows":          rows,
 	}
+	if frenchWeb() && requestAccount(v.ID)>0 && seerrBase()!="" {
+		out["remixMine"]=true
+	}
 	if len(heroes) > 0 {
 		if bannerTitle != "" {
 			out["featuredBannerTitle"] = bannerTitle

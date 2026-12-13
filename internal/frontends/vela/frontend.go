@@ -1102,6 +1102,7 @@ func (i *instance) routes() {
 	i.route("HEAD", "/themes/{secret}/theme.mp3", i.theme)
 	i.route("GET", "/titles/{id}", i.detail)
 	if frenchWeb() {
+		i.route("GET", "/remix-mine", i.remixMine)
 		i.route("GET", "/titles/{id}/remix-tech", i.remixTech)
 		i.route("GET", "/titles/{id}/remix-request", i.remixRequestAPI)
 		i.route("POST", "/titles/{id}/remix-request", i.remixRequestAPI)

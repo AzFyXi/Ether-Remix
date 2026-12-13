@@ -296,6 +296,7 @@
     if (b) loadIfNear();
     brand();
     decorateHero();
+    mineButton();
     renderRelated();
   }
   function schedule() {
@@ -406,6 +407,62 @@
     button.onclick=()=>showTrailer(id,meta.name,visit);
     bar.classList.add('remix-hero-bar');bar.append(button);
   }
+  let tracking=null;
+  function showMine(active){
+    if(visit!==active || tracking || !active.mine) return;
+    const modal=document.createElement('dialog'),close=document.createElement('button'),title=document.createElement('h2'),status=document.createElement('p'),list=document.createElement('div'),footer=document.createElement('footer');
+    tracking=modal;
+    modal.className='remix-mine';modal.setAttribute('aria-label','Mes demandes');
+    close.textContent='Fermer';close.onclick=()=>modal.close();
+    title.textContent='Mes demandes';status.setAttribute('role','status');
+    modal.append(close,title,status,list,footer);document.body.append(modal);
+    modal.onclose=()=>{modal.remove();tracking=null;};
+    modal.showModal();
+    const flags={...requestLabels,declined:'Refusée',failed:'Échec',completed:'Terminée',unknown:'À vérifier'};
+    let busy=false;
+    const page=async offset=>{
+      if(busy || visit!==active || !modal.open) return;
+      busy=true;status.textContent='Actualisation…';footer.replaceChildren();list.replaceChildren();
+      function button(label,next){
+        const b=document.createElement('button');b.textContent=label;b.onclick=()=>page(next);footer.append(b);
+      }
+      try {
+        const res=await send.call(window,base+'v0/remix-mine?offset='+offset,{headers:active.headers,cache:'no-store',mode:'same-origin',redirect:'error',signal:AbortSignal.timeout(10000)});
+        if(!res.ok) throw Error();
+        const data=await res.json();
+        if(!modal.open || visit!==active) return;
+        for(const item of data.items){
+          if(!/^[a-f0-9]{32}$/i.test(item.id))continue;
+          const link=document.createElement('a'),caption=document.createElement('span'),details=document.createElement('small'),badge=document.createElement('strong');
+          caption.textContent=item.name;
+          details.textContent=[item.date,item.uhd?'4K':'Standard',...item.seasons.map(n=>'S'+n)].filter(Boolean).join(' · ');
+          caption.append(details);badge.textContent=flags[item.state]||flags.unknown;
+          link.href=base+'title/'+item.id;link.append(caption,badge);list.append(link);
+        }
+        status.textContent=(list.childElementCount?'':'Aucune demande à afficher. ')+(data.preview?'Mode test · envoi désactivé':'');
+        if(offset)button('Précédentes',offset-20);
+        button('Actualiser',offset);
+        if(data.more)button('Suivantes',offset+20);
+      } catch {
+        status.textContent='Suivi momentanément indisponible.';
+        button('Réessayer',offset);
+      } finally {busy=false;}
+    };
+    page(0);
+  }
+  function mineButton(){
+    const old=document.querySelector('.remix-requests');
+    if(!visit?.mine){old?.remove();if(tracking?.open)tracking.close();return;}
+    if(old) return;
+    const search=document.querySelector('nav a[href$="/search"]');
+    if(!search) return;
+    const b=document.createElement('button');
+    b.className='remix-requests';b.setAttribute('aria-label','Mes demandes');b.title='Mes demandes';
+    const icon=document.createElement('span');icon.textContent='☷';icon.setAttribute('aria-hidden','true');
+    const text=document.createElement('span');text.textContent='Mes demandes';b.append(icon,text);
+    b.onclick=()=>showMine(visit);
+    search.parentElement.before(b);
+  }
   function rememberHome(response,args,n){
     const headers=localHeaders(args);
     return response.clone().json().then(data=>{
@@ -415,7 +472,7 @@
         const t=row.title;
         if(t?.id) heroes.set(t.id,{name:t.name,logo:data.remixLogos?.[t.id]});
       }
-      visit={n,headers,heroes,preview:data.capabilities?.features?.trailerPreview?.available??data.capabilities?.trailerPreview?.available??true};
+      visit={n,mine:data.remixMine===true,headers,heroes,preview:data.capabilities?.features?.trailerPreview?.available??data.capabilities?.trailerPreview?.available??true};
       schedule();
     });
   }
@@ -424,7 +481,9 @@
     const path=new URL(args[0]?.url||args[0],location.href);
     const bootstrap=path.origin===location.origin && path.pathname===base+'v0/bootstrap';
     const epoch=bootstrap?++visitNumber:visitNumber;
-    if(bootstrap){visit=null;closePreview();}
+    if(bootstrap || (path.origin===location.origin && /\/(logout|sign-out|switch-profile)$/.test(path.pathname))){
+      visit=null;closePreview();if(tracking?.open)tracking.close();schedule();
+    }
     const result=send.apply(this,args);
     result.then(response=>{
       if(!response.url) return;
@@ -644,6 +703,19 @@
     const style=document.createElement('style');
     style.textContent='.remix-related{padding:0 6%;min-width:0;color:inherit}.remix-related h2{font:600 clamp(21px,2.1vw,30px)/1.2 system-ui;margin:0 0 16px}.remix-track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 2px 12px;scrollbar-width:thin}.remix-track a{flex:0 0 clamp(118px,14vw,176px);scroll-snap-align:start;min-width:0;text-decoration:none;color:inherit;font:500 14px/1.35 system-ui}.remix-track img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:#222;margin-bottom:8px}.remix-track a:is(:hover,:focus-visible) img{outline:2px solid currentColor}.remix-track span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.remix-track small{opacity:.68}';
     style.textContent+=`
+      .remix-requests,.remix-mine button{cursor:pointer;min-height:40px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #ffffff30;color:#f0f7ff;background:#172339;border-radius:26px;font:600 14px system-ui;white-space:nowrap}
+      .remix-requests{margin:0 6px}
+      .remix-requests span:first-child{font-size:22px;color:#8fdcff}
+      .remix-mine{color:#f3f8ff;background:#0f192a;border:1px solid #ffffff23;border-radius:20px;padding:24px;width:min(92vw,650px);box-sizing:border-box;max-height:80vh;font:500 16px/1.5 system-ui}
+      .remix-mine h2{margin:4px 0 16px;font-size:23px}
+      .remix-mine p,.remix-mine small{display:block;color:#aabed8;font-size:14px}
+      .remix-mine::backdrop{background:#020611bf}
+      .remix-mine>button{float:right}
+      .remix-mine footer,.remix-mine a{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:16px 0 8px}
+      .remix-mine a{color:inherit;text-decoration:none;border-top:1px solid #ffffff1a;padding:14px 0}
+      .remix-mine strong{font-size:14px;color:#8fdcff}
+      .remix-mine :is(a,button):is(:hover,:focus-visible),.remix-requests:is(:hover,:focus-visible){outline:2px solid #7ad8ff;outline-offset:3px}
+      @media(max-width:1300px){.remix-requests{width:40px;padding:0}.remix-requests span+span{display:none}}
       .remix-tech{display:flex;flex-flow:row wrap;gap:6px;max-width:100%;margin-bottom:10px}
       .remix-tech span{padding:5px 9px;border-radius:6px;font:650 13px/1.2 system-ui;background:#1a2e47;color:#c1eaff;border:1px solid #68cafa4d}
       .remix-tech span:first-child{color:#ebecff;background:#181f30dd;border-color:#ffffff30}

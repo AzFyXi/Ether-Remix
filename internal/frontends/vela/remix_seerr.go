@@ -9,14 +9,22 @@ import (
 	"github.com/braedonsaunders/ether/internal/frontend"
 )
 
-// Keep all target addresses server-side. The client cannot supply a TMDB ID.
-func remixRequests(t frontend.Title, local bool) object {
+func seerrBase() string {
 	base := strings.TrimRight(strings.TrimSpace(os.Getenv("VELA_SEERR_URL")), "/")
 	u, err := url.Parse(base)
 	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") ||
 		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(base, "#\\") {
-		return nil
+		return ""
 	}
+	return u.JoinPath("api/v1").String()
+}
+
+// Keep all target addresses server-side. The client cannot supply a TMDB ID.
+func remixRequests(t frontend.Title, local bool) object {
+	base := seerrBase()
+	if base == "" { return nil }
+	u, err := url.Parse(base)
+	if err != nil { return nil }
 	kind := "movie"
 	if t.Type == frontend.TypeShow {
 		kind = "tv"
@@ -31,8 +39,8 @@ func remixRequests(t frontend.Title, local bool) object {
 		return nil
 	}
 	return object{
-		"detail": u.JoinPath("api/v1", kind, strconv.FormatInt(id, 10)).String(),
-		"base": u.JoinPath("api/v1").String(),
+		"detail": u.JoinPath(kind, strconv.FormatInt(id, 10)).String(),
+		"base": base,
 		"mediaId": id, "mediaType": kind,
 		"series": kind == "tv",
 	}
