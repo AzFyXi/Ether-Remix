@@ -892,7 +892,22 @@
       if(yt===a)a.status.textContent=e.message==='403'?'Accès refusé ou quota Google épuisé. Vérifiez YouTube Data API v3.':'Chargement impossible. Vérifiez la connexion et réessayez.';
     }finally{a.busy=false;}
   }
-  function ytWatch(v){window.open('https://www.youtube.com/watch?v='+v.id,'_blank','noopener');}
+  function ytWatch(v,a){
+    if(yt!==a || !/^[\w-]{11}$/.test(v.id))return;
+    a.dialog?.remove();
+    const d=a.dialog=ytNode('dialog'),link=ytNode('a','Ouvrir sur YouTube ↗');
+    link.href='https://www.youtube.com/watch?v='+v.id;link.target='_blank';link.rel='noopener';
+    d.className='remix-trailer';d.setAttribute('aria-label',v.snippet.title);
+    d.append(ytNode('button','Fermer',()=>d.close()),ytNode('strong',v.snippet.title));
+    if(v.status?.embeddable){
+      const f=ytNode('iframe');f.title=v.snippet.title;f.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';
+      f.referrerPolicy='strict-origin-when-cross-origin';f.allowFullscreen=true;
+      f.src='https://www.youtube-nocookie.com/embed/'+v.id+'?playsinline=1&hl=fr&autoplay=1';
+      d.append(f,ytNode('p','Si le lecteur est indisponible, ouvrez la vidéo sur YouTube.'));
+    }else d.append(ytNode('p','Cette vidéo est disponible uniquement sur YouTube.'));
+    d.append(link);document.body.append(d);
+    d.onclose=()=>{d.remove();if(a.dialog===d)a.dialog=null;};d.showModal();
+  }
   function ytDraw(a){
     const cards=a.items.slice(0,20);
     a.status.textContent=cards.length?'':'Aucune vidéo disponible.';
