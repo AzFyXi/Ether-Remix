@@ -761,6 +761,8 @@
     gridScopes.set(tab,{visit:session.n,target});
     const {endpoint}=target,cache=session.counts;
     let entry=cache.get(endpoint);
+    // Let the first authorized grid finish before starting a genre count.
+    if(!entry && target.view.startsWith('anim') && !session.animationReady?.has(endpoint))return;
     if(!entry || entry.until<=Date.now()){
       const next={until:Date.now()+32000,text:entry?.valid?entry.text:'…',valid:!!entry?.valid};
       entry=next;
@@ -1084,6 +1086,15 @@
         });
       }
       const u=new URL(response.url);
+      if(active && active===visit && local && response.ok && response.url===path.href &&
+         u.pathname.startsWith(base+'v0/libraries/')){
+        const grid=u.pathname.slice((base+'v0/libraries/').length).match(/^(\d+)\/items$/);
+        const tab=u.searchParams.get('tab');
+        if(grid && (tab==='animfilms'||tab==='animseries')){
+          (active.animationReady??=new Set()).add(base+'v0/remix-count/'+grid[1]+'?tab='+tab);
+          schedule();
+        }
+      }
       if(u.origin===location.origin && u.pathname===base+'v0/playback') return playbackStatus(response);
       if(!response.ok || u.origin!==location.origin || u.pathname!==base+'v0/titles/'+titleID() || !titleID()) return;
       const id=titleID();

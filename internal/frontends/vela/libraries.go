@@ -701,12 +701,20 @@ func (i *instance) libraryItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q.Offset = c.Offset
-	page, moreCombined, combined, err := i.remixPage(r, v, id, folder, q, &c)
+	readQuery := q
+	if animation != "" {
+		// Avoid a separate filtered seek for the next row. The UI total
+		// is computed independently, after the first page is ready.
+		readQuery.Limit++
+		readQuery.NoTotal, readQuery.CheapTotal = true, false
+	}
+	page, moreCombined, combined, err := i.remixPage(r, v, id, folder, readQuery, &c)
 	if err != nil {
 		fail(w, err, r)
 		return
 	}
-	if len(page.Items) > q.Limit {
+	extra := len(page.Items) > q.Limit
+	if extra {
 		page.Items = page.Items[:q.Limit]
 	}
 	markLandscapeTitles(page.Items, view)
@@ -726,7 +734,9 @@ func (i *instance) libraryItems(w http.ResponseWriter, r *http.Request) {
 	expanding := page.Expanding
 	if len(page.Items) == q.Limit {
 		hasMore := moreCombined
-		if combined {
+		if animation != "" {
+			hasMore = extra
+		} else if combined {
 			// The merged reader already looked ahead in both sources.
 		} else if page.TotalExact && page.Total >= 0 {
 			hasMore = c.Offset+len(page.Items) < page.Total
