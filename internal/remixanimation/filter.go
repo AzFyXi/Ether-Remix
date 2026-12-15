@@ -27,6 +27,7 @@ var classics = []string{
 var explicit = []string{"hentai", "pornography", "pornographic", "erotic animation", "anime porn", "adult anime", "explicit sex", "erotica", "softcore"}
 var mature = []string{"adult animation", "ecchi", "nudity", "sexual content", "erotic movie", "sex comedy"}
 var anime = []string{"anime", "based on manga", "manga", "based on light novel"}
+var familyGenres = []string{"Family", "Kids", "Famille", "Familial", "Enfants"}
 
 func has(values, tags []string) bool {
 	for _, v := range values {
@@ -51,7 +52,7 @@ func Match(t core.Title, mode string) bool {
 	if mode == "anime" { return japanese && !classic }
 	rank := contentrating.EnforceLevelOf(t.ContentRating)
 	return rank <= contentrating.Parental && !has(t.Keywords, mature) &&
-		(classic || (!japanese && (rank > 0 || has(t.Genres, []string{"Family", "Kids", "Famille", "Enfants"}))))
+		(classic || (!japanese && (rank > 0 || has(t.Genres, familyGenres))))
 }
 
 // SQL uses fixed column names and bound parameters. It is applied before
@@ -70,6 +71,6 @@ func SQL(mode string) (string, []any) {
 	classic := "("+list("lower(t.title)",classics)+" OR "+list("lower(t.original_title)",classics)+" OR "+list("lower(t.english_title)",classics)+")"
 	japanese := "(t.language='ja' OR "+kw(anime)+")"
 	if mode == "anime" { return safe+" AND NOT "+classic+" AND "+japanese, args }
-	family := "(t.content_rating_rank>0 OR EXISTS (SELECT 1 FROM catalog_genres rg WHERE rg.key=t.key AND rg.genre IN ('Family','Kids','Famille','Enfants')))"
+	family := "(t.content_rating_rank>0 OR EXISTS (SELECT 1 FROM catalog_genres rg WHERE rg.key=t.key AND "+list("rg.genre",familyGenres)+"))"
 	return safe+" AND t.content_rating_rank<=2 AND ("+classic+" OR (NOT "+japanese+" AND "+family+")) AND NOT "+kw(mature), args
 }
