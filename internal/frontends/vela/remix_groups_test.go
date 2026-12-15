@@ -17,6 +17,8 @@ func TestRemixFamily(t *testing.T) {
 	for _, row := range []struct{ title frontend.Title; family, anime bool }{
 		{frontend.Title{Title:"Olive et Tom", Language:"ja"}, true,false},
 		{frontend.Title{Title:"Bouba", Language:"ja"}, true,false},
+		{frontend.Title{Title:"Bouba Le petit ourson", Language:"ja"}, true,false},
+		{frontend.Title{Title:"Olive et Tom - World Youth", Language:"ja"}, true,false},
 		{frontend.Title{Title:"Les Schtroumpfs"}, true,false},
 		{frontend.Title{Title:"One Piece", Language:"ja"}, false,true},
 		{frontend.Title{Title:"Unknown"}, false,false},

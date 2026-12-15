@@ -15,7 +15,9 @@ func Blocked(kw []string) []string { return append(kw, explicit...) }
 
 var classics = []string{
 	"olive et tom", "olive et tom, champions de foot", "captain tsubasa",
-	"bouba", "bouba et frisquet", "bannertail: the story of gray squirrel",
+	"olive et tom - captain tsubasa le retour", "olive et tom - world youth",
+	"olive et tom - shin captain tsubasa", "bouba", "bouba et frisquet",
+	"bouba le petit ourson", "bouba, le petit ourson",
 	"seton doubutsuki: kuma no ko jacky", "jacky, a bearcub", "jacky and jill",
 	"les schtroumpfs", "the smurfs", "heidi", "maya l'abeille", "maya the bee",
 	"les mystérieuses cités d'or", "the mysterious cities of gold", "inspecteur gadget",
