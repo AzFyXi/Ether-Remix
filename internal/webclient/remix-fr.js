@@ -863,14 +863,37 @@
     return [...new Map(rows.filter(v=>/^[\w-]{11}$/.test(v.id)&&v.snippet&&v.status?.privacyStatus!=='private')
       .map(v=>[v.id,v])).values()].sort((x,y)=>Date.parse(y.snippet.publishedAt)-Date.parse(x.snippet.publishedAt));
   }
+  function ytSeconds(duration){
+    const m=/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(duration||'');
+    return m?Number(m[1]||0)*3600+Number(m[2]||0)*60+Number(m[3]||0):0;
+  }
+  async function ytOptions(a){
+    try{
+      let token='';
+      do{
+        const r=await ytGet(a,'playlists',{mine:true,part:'snippet',maxResults:50,pageToken:token});
+        if(yt!==a)return;
+        for(const p of r.items)a.source.add(new Option(p.snippet.title,p.id));
+        token=r.nextPageToken;
+      }while(token && a.source.length<501);
+    }catch{if(yt===a)a.source.add(new Option('Playlists indisponibles',''));}
+  }
   async function ytLoad(a){
     if(a.busy || yt!==a)return;
-    a.busy=true;a.status.textContent='Recherche des vidéos…';
+    const source=a.source.value;
+    a.busy=true;a.source.disabled=true;a.status.textContent='Recherche des vidéos…';
     try{
       const ids=new Set();
-      const page=await ytGet(a,'subscriptions',{part:'snippet',mine:true,maxResults:50,order:'relevance'});
-      const channels=page.items.map(x=>x.snippet.resourceId.channelId);
-      if(channels.length){
+      if(source){
+        const page=await ytGet(a,'playlistItems',{playlistId:source,part:'contentDetails',maxResults:50});
+        for(const video of page.items)ids.add(video.contentDetails.videoId);
+      }else{
+        let token='';
+        do{
+        const page=await ytGet(a,'subscriptions',{part:'snippet',mine:true,maxResults:50,order:'relevance',pageToken:token});
+        token=page.nextPageToken;
+        const channels=page.items.map(x=>x.snippet.resourceId.channelId);
+        if(!channels.length)break;
         const info=await ytGet(a,'channels',{part:'contentDetails',id:channels.join(','),maxResults:50});
         const queue=info.items.map(c=>c.contentDetails.relatedPlaylists.uploads).filter(Boolean);
         async function worker(){
@@ -880,6 +903,7 @@
           }
         }
         await Promise.all(Array.from({length:4},worker));
+        }while(token && yt===a);
       }
       const videos=[],pending=[...ids];
       while(pending.length){
@@ -890,7 +914,7 @@
       a.items=ytLatest(videos);ytDraw(a);
     }catch(e){
       if(yt===a)a.status.textContent=e.message==='403'?'Accès refusé ou quota Google épuisé. Vérifiez YouTube Data API v3.':'Chargement impossible. Vérifiez la connexion et réessayez.';
-    }finally{a.busy=false;}
+    }finally{a.busy=false;a.source.disabled=false;}
   }
   function ytWatch(v,a){
     if(yt!==a || !/^[\w-]{11}$/.test(v.id))return;
@@ -909,20 +933,37 @@
     d.onclose=()=>{d.remove();if(a.dialog===d)a.dialog=null;};d.showModal();
   }
   function ytDraw(a){
-    const cards=a.items.slice(0,20);
+    const filtered=a.items.filter(v=>(!a.long || ytSeconds(v.contentDetails.duration)>=180) &&
+      (!a.only || a.favs.has(v.snippet.channelId)));
+    const cards=filtered.slice(0,a.limit);a.more.hidden=filtered.length<=a.limit;
     a.status.textContent=cards.length?'':'Aucune vidéo disponible.';
     a.list.replaceChildren(...cards.map(v=>{
       const s=v.snippet,b=ytNode('button','',()=>ytWatch(v,a)),img=ytNode('img');
       img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
       img.src='https://i.ytimg.com/vi/'+v.id+'/mqdefault.jpg';
       b.append(img,ytNode('strong',s.title),ytNode('small',s.channelTitle+' · '+new Date(s.publishedAt).toLocaleDateString('fr-FR')));
-      return b;
+      const box=ytNode('article'),fav=ytNode('button',a.favs.has(s.channelId)?'★ Favori':'☆ Ajouter la chaîne',()=>{
+        if(!a.favs.delete(s.channelId))a.favs.add(s.channelId);
+        ytDraw(a);
+      });
+      const secs=ytSeconds(v.contentDetails.duration);
+      if(secs)b.append(ytNode('small',' · '+Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0')));
+      box.append(b,fav);return box;
     }));
   }
   function ytFeed(a){
     a.list=ytNode('div');a.status=ytNode('small');a.status.setAttribute('role','status');
-    a.row.replaceChildren(ytNode('h2','YouTube · Mes abonnements'),ytNode('button','Actualiser',()=>ytLoad(a)),
-      ytNode('button','Déconnecter YouTube',()=>{ytClear();schedule();}),a.status,a.list);
+    a.source=ytNode('select');a.source.setAttribute('aria-label','Sélection YouTube');
+    a.source.add(new Option('Mes abonnements',''));a.favs=new Set();a.limit=20;
+    a.source.onchange=()=>{a.limit=20;a.list.replaceChildren();a.items=[];ytLoad(a);};
+    a.more=ytNode('button','Voir plus',()=>{a.limit+=20;ytDraw(a);});a.more.hidden=true;
+    const toggle=(label,key)=>{
+      const b=ytNode('button',label,()=>{a[key]=!a[key];b.setAttribute('aria-pressed',String(a[key]));ytDraw(a);});
+      b.setAttribute('aria-pressed','false');return b;
+    };
+    ytOptions(a);
+    a.row.replaceChildren(ytNode('h2','YouTube'),a.source,toggle('Favoris','only'),toggle('3 min et plus','long'),ytNode('button','Actualiser',()=>ytLoad(a)),
+      ytNode('button','Déconnecter YouTube',()=>{ytClear();schedule();}),a.status,a.list,a.more);
     ytLoad(a);
   }
   function bindVisit(headers){
@@ -1249,7 +1290,10 @@
       .remix-yt input{width:min(360px,100%);cursor:text}
       .remix-yt small{color:#bcc8d8;font:500 13px/1.5 system-ui}
       .remix-yt>div{display:flex;width:100%;gap:16px;overflow-x:auto;scroll-snap-type:x proximity;padding:5px 0 12px}
-      .remix-yt>div button{flex:0 0 min(78vw,310px);border:0;background:none;text-align:left;padding:0;scroll-snap-align:start;border-radius:14px}
+      .remix-yt>div article{flex:0 0 min(78vw,310px);min-width:0;scroll-snap-align:start}
+      .remix-yt [aria-pressed=true]{background:#8ad6ff;color:#081526}
+      .remix-yt article button+button{font-size:13px;margin-top:8px}
+      .remix-yt>div article button:first-child{width:100%;border:0;background:none;text-align:left;padding:0;scroll-snap-align:start;border-radius:14px}
       .remix-yt img{width:100%;aspect-ratio:16/9;border-radius:14px;background:#1a2539;display:block;object-fit:cover}
       .remix-yt strong{margin:8px 0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font:650 16px/1.35 system-ui}
       .remix-yt :is(button,select,input):is(:hover,:focus-visible){outline:2px solid #5ecbff;outline-offset:-2px}
