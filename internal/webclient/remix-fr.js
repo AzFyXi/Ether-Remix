@@ -805,13 +805,18 @@
       a.row.className='remix-yt';a.row.setAttribute('aria-label','YouTube');
       ytStart(a);
     }
-    if(!yt.row.isConnected){
-      const h=[...main.querySelectorAll('h2,[role="heading"]')].find(x=>/^(Pour toi|For you|Ma liste|My list|Watchlist)$/i.test(x.textContent.trim()));
-      const anchor=h?.closest('section');
-      if(anchor && anchor!==main && !anchor.contains(main)){
-        if(/liste|watchlist|my list/i.test(h.textContent))anchor.after(yt.row);else anchor.before(yt.row);
-      }else if(h && h.parentElement!==main)h.parentElement.before(yt.row);else main.append(yt.row);
-    }
+    // Vela mounts the scroll view before its shelves. A direct child of
+    // main would become a fixed footer, taking space from the viewport.
+    const headings=[...main.querySelectorAll('h2')].filter(h=>!yt.row.contains(h));
+    const mine=headings.find(h=>/^(Ma liste|My list|Watchlist)$/i.test(h.textContent.trim()));
+    const forYou=headings.find(h=>/^(Pour toi|For you)$/i.test(h.textContent.trim()));
+    const h=mine||forYou||headings[0];
+    if(!h)return;
+    const shelf=h.closest('section')||h.parentElement?.parentElement;
+    if(!shelf || shelf===main || shelf.parentElement===main || !main.contains(shelf))return;
+    if(mine || !forYou){
+      if(shelf.nextElementSibling!==yt.row)shelf.after(yt.row);
+    }else if(shelf.previousElementSibling!==yt.row)shelf.before(yt.row);
   }
   function ytStart(a,msg=''){
     const open=ytNode('button','Connecter YouTube',()=>{

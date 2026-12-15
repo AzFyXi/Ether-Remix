@@ -330,3 +330,20 @@ test('YouTube · 15 sessions indépendantes, tri, filtre et purge',async()=>{
     assert.equal(calls.length,1);
   }
 });
+test('YouTube waits for the Vela scroll shelves, then follows Ma liste only once',()=>{
+  const main=new Element('main'),nav=new Element('nav'),headings=[];
+  main.querySelectorAll=()=>headings;
+  const document={currentScript:{src:'https://test.invalid/vela/remix-fr.js',dataset:{theme:'aurora'}},
+    readyState:'loading',addEventListener(){},createElement:t=>Object.assign(new Element(t),{contains:()=>false}),
+    querySelector:q=>q==='main'?main:nav};
+  const scope={document,window:{},URL,AbortController,location:new URL('https://test.invalid/vela/'),IntersectionObserver:class{}};
+  vm.runInNewContext(script.replace('  function boot(){','  visit={};window.mount=ytMount;function boot(){'),scope);
+  scope.window.mount();assert.equal(main.children.length,0);
+  let count=0;
+  const shelf={parentElement:{},after(row){this.nextElementSibling=row;count++}};
+  main.contains=x=>x===shelf;
+  headings.push({textContent:'Ma liste',closest:()=>null,parentElement:{parentElement:shelf}});
+  scope.window.mount();scope.window.mount();
+  assert.equal(count,1);assert.equal(shelf.nextElementSibling.className,'remix-yt');
+  assert.equal(main.children.length,0);
+});
