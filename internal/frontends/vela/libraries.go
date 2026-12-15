@@ -304,6 +304,7 @@ func (i *instance) libraries(w http.ResponseWriter, r *http.Request) {
 		wire := i.offeredLibraryWire(view)
 		_, label := remixPair(fullViews, view)
 		remixOptions(wire, label)
+		animationTabs(fullViews, view, wire, "")
 		if remixBrowser(view) {
 			i.remixGenres(r.WithContext(genreCtx), v, scope, view, wire)
 		} else {
@@ -640,6 +641,10 @@ func (i *instance) libraryItems(w http.ResponseWriter, r *http.Request) {
 		view.Tabs = []frontend.ViewTab{{ID:"nas", Kind:"view", Layout:"grid", Search:true}}
 	}
 	tab := r.URL.Query().Get("tab")
+	animation := animationTabs(views, view, library, tab)
+	if animation != "" {
+		view.Tabs = []frontend.ViewTab{{ID: tab, Kind: "view", Layout: "grid", Search: true}}
+	}
 	personal := personalView(view) && (tab == "saved" || (tab == "liked" && i.offersFavorites()))
 	if personal {
 		view.Tabs = []frontend.ViewTab{{ID: tab, Kind: "view", Layout: "grid", Search: true}}
@@ -657,6 +662,10 @@ func (i *instance) libraryItems(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, err, r)
 		return
+	}
+	if animation != "" {
+		id = animation
+		animationQuery(&q)
 	}
 	if personal {
 		if tab == "liked" {

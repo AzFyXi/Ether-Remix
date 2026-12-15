@@ -359,3 +359,11 @@ test('Library count ignores the previously mounted hidden library',()=>{
   assert.equal(visible.dataset.remixTotal,'…');
   assert.equal(hidden.dataset.remixTotal,undefined);
 });
+
+test('Animation counters keep the NAS and TMDB views separate',()=>{
+  const {countTarget}=setup();
+  for(const view of ['animfilms','animseries']){
+    const u=new URL('https://test.invalid/vela/library/5102?view='+view);
+    assert.equal(countTarget(u).endpoint,'/vela/v0/remix-count/5102?tab='+view);
+  }
+});

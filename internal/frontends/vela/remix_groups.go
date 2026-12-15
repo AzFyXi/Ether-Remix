@@ -5,9 +5,43 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/braedonsaunders/ether/internal/frontend"
 )
+
+// Expose the two filtered catalogues only inside the animation shelf. Both
+// the shelf and the source must be in the current viewer's authorized views.
+func animationTabs(views []frontend.View, shelf frontend.View, wire object, tab string) string {
+	if !frenchWeb() || !remixBrowser(shelf) || !remixFolder(shelf) ||
+		!strings.EqualFold(strings.TrimSpace(shelf.Name), "Dessins animés") {
+		return ""
+	}
+	source := ""
+	for _, v := range views {
+		if !personalView(v) {
+			continue
+		}
+		var key, name string
+		switch {
+		case v.ID == "1" && v.Type == frontend.TypeMovie:
+			key, name = "animfilms", "Films TMDB"
+		case v.ID == "2" && v.Type == frontend.TypeShow:
+			key, name = "animseries", "Séries TMDB"
+		default:
+			continue
+		}
+		wire["tabs"] = append(wire["tabs"].([]object), personalTab(key, name))
+		if tab == key {
+			source = v.ID
+		}
+	}
+	return source
+}
+
+func animationQuery(q *frontend.ItemQuery) {
+	q.Filter.Genres = []string{"Animation"}
+}
 
 type combinedReader interface {
 	VelaCombined(context.Context, *frontend.Viewer, frontend.Device, string, string, frontend.ItemQuery, int) (frontend.Page, int, bool, error)

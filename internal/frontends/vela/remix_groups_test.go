@@ -47,3 +47,29 @@ func TestRemixRelated(t *testing.T) {
 	got:=remixRank(seed,[]frontend.Title{seed,x,z,y,y})
 	if len(got)!=2 || got[0].Key!=3 || got[1].Key!=2 { t.Fatal("ranking") }
 }
+
+func TestAnimationShelfGrants(t *testing.T) {
+	t.Setenv("VELA_WEB_FR", "1")
+	t.Setenv("VELA_REMIX_LIBRARY", "1")
+	shelf := frontend.View{ID: "5102", Name: "Dessins animés", Type: frontend.TypeMovie}
+	films := frontend.View{ID: "1", Type: frontend.TypeMovie}
+	shows := frontend.View{ID: "2", Type: frontend.TypeShow}
+	wire := libraryWire(shelf)
+	if animationTabs([]frontend.View{shelf, films}, shelf, wire, "animseries") != "" || len(wire["tabs"].([]object)) != 2 {
+		t.Fatal("folder access must not add unauthorized TV shows")
+	}
+	wire = libraryWire(shelf)
+	if animationTabs([]frontend.View{shelf, films, shows}, shelf, wire, "animseries") != "2" || len(wire["tabs"].([]object)) != 3 {
+		t.Fatal("missing authorized animation tabs")
+	}
+	shelf.Tabs = []frontend.ViewTab{{ID:"animseries",Kind:"view",Layout:"grid",Search:true}}
+	q,_,_,code := libraryQuery(httptest.NewRequest("GET","/items?tab=animseries&query=abc",nil),shelf,wire)
+	animationQuery(&q)
+	if code != 0 || q.Filter.Query != "abc" || len(q.Filter.Genres)!=1 || q.Filter.Genres[0]!="Animation" {
+		t.Fatal("animation filter or search lost")
+	}
+	shelf.Name = "Miyazaki"
+	if animationTabs([]frontend.View{shelf,films},shelf,libraryWire(shelf),"animfilms")!="" {
+		t.Fatal("unrelated folder changed")
+	}
+}

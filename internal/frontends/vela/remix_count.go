@@ -34,8 +34,12 @@ func (i *instance) remixCount(w http.ResponseWriter, r *http.Request) {
 		folder, label := remixPair(views, view)
 		wire := i.offeredLibraryWire(view)
 		remixOptions(wire, label)
+		tab := r.URL.Query().Get("tab")
+		animation := animationTabs(views, view, wire, tab)
 		nas := r.URL.RawQuery == "tab=nas" && folder != ""
-		if nas {
+		if animation != "" && r.URL.RawQuery == "tab="+tab {
+			view.Tabs = []frontend.ViewTab{{ID: tab, Kind: "view", Layout: "grid", Search: true}}
+		} else if nas {
 			view.Tabs = []frontend.ViewTab{{ID: "nas", Kind: "view", Layout: "grid", Search: true}}
 		} else if r.URL.RawQuery != "" {
 			break
@@ -45,12 +49,17 @@ func (i *instance) remixCount(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		q.Limit, q.NoTotal, q.CheapTotal = 1, false, false
-		page, _, _, err := i.remixPage(r, v, view.ID, folder, q, &liveCursor{})
+		id := view.ID
+		if animation != "" {
+			id = animation
+			animationQuery(&q)
+		}
+		page, _, _, err := i.remixPage(r, v, id, folder, q, &liveCursor{})
 		if err != nil {
 			fail(w, err, r)
 			return
 		}
-		if exactRemixCount(page, nas || remixFolder(view)) {
+		if exactRemixCount(page, nas || (animation == "" && remixFolder(view))) {
 			send(w, 200, object{"total": page.Total})
 		} else {
 			send(w, 200, object{})
