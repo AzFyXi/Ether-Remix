@@ -1,5 +1,5 @@
 // Optional server-side companion to the signed Vela web release.
-// No bundle edits, user storage, credentials, or external dependencies.
+// Optional Google login is loaded only on explicit request. Never persist OAuth tokens.
 (() => {
   'use strict';
   const base = new URL('.', document.currentScript.src).pathname;
@@ -481,6 +481,7 @@
     refineBanner();
     mineButton();
     libraryCount();
+    ytMount();
     renderRelated();
   }
   function schedule() {
@@ -777,11 +778,85 @@
       tab.setAttribute('aria-description',desc);
     }
   }
+  // YouTube companion. One lifetime per authenticated Vela visit.
+  let yt=null;
+  function ytNode(tag,text,action){
+    const n=document.createElement(tag);
+    if(text)n.textContent=text;
+    if(action){n.type='button';n.onclick=action;}
+    return n;
+  }
+  function ytClear(){
+    const a=yt;yt=null;
+    if(!a)return;
+    a.stop.abort();clearTimeout(a.timer);clearInterval(a.refresh);
+    a.dialog?.remove();a.row.remove();a.token='';a.items=[];a.cache?.clear();
+  }
+  window.addEventListener('pagehide',ytClear);
+  window.addEventListener('pageshow',schedule);
+  function ytMount(){
+    if(yt && yt.visit!==visit)ytClear();
+    if(!colors || location.protocol!=='https:' || !visit)return;
+    const main=document.querySelector('main');
+    if(!main || location.pathname.replace(/\/$/,'')!==base.slice(0,-1) || !document.querySelector('nav a[href$="/search"]')){
+      yt?.row.remove();return;
+    }
+    if(!yt){
+      const a=yt={visit,row:ytNode('section'),stop:new AbortController(),items:[]};
+      a.row.className='remix-yt';a.row.setAttribute('aria-label','YouTube');
+      ytStart(a);
+    }
+    if(!yt.row.isConnected){
+      const h=[...main.querySelectorAll('h2,[role="heading"]')].find(x=>/^(Pour toi|For you|Ma liste|My list|Watchlist)$/i.test(x.textContent.trim()));
+      const anchor=h?.closest('section');
+      if(anchor && anchor!==main && !anchor.contains(main)){
+        if(/liste|watchlist|my list/i.test(h.textContent))anchor.after(yt.row);else anchor.before(yt.row);
+      }else main.append(yt.row);
+    }
+  }
+  function ytStart(a,msg=''){
+    const open=ytNode('button','Connecter YouTube',()=>{
+      const id=ytNode('input');id.placeholder='ID client Google Web';
+      id.setAttribute('aria-label',id.placeholder);id.autocomplete='off';
+      try{id.value=localStorage.getItem('remix.yt.client')||'';}catch{}
+      const status=ytNode('small','Lecture seule · Autorisation temporaire dans cet onglet. Google recevra votre adresse IP.');
+      const go=ytNode('button','Continuer avec Google',()=>{
+        if(yt!==a)return;
+        const client_id=id.value.trim();
+        if(!/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(client_id)){
+          status.textContent='Collez uniquement l’ID client Web en .apps.googleusercontent.com';return;
+        }
+        if(!window.google?.accounts?.oauth2){
+          const script=ytNode('script');script.src='https://accounts.google.com/gsi/client';
+          go.disabled=true;status.textContent='Chargement de Google…';
+          script.onload=()=>{go.disabled=false;status.textContent='Google est prêt. Choisissez votre compte.';go.textContent='Choisir mon compte';};
+          script.onerror=()=>{go.disabled=false;status.textContent='Google est inaccessible. Réessayez.';};
+          document.head.append(script);return;
+        }
+        try{localStorage.setItem('remix.yt.client',client_id);}catch{}
+        const scope='https://www.googleapis.com/auth/youtube.readonly';
+        const failed=()=>{if(yt===a){go.disabled=false;status.textContent='Connexion annulée ou refusée. Vérifiez le compte de test et l’origine Google.';}};
+        go.disabled=true;
+        try{window.google.accounts.oauth2.initTokenClient({client_id,scope,include_granted_scopes:false,
+          error_callback:failed,callback:r=>{
+            if(yt!==a || visit!==a.visit || !go.isConnected)return;
+            if(r.error || !r.access_token || !r.scope?.split(' ').includes(scope))return failed();
+            a.token=r.access_token;
+            a.timer=setTimeout(()=>{if(yt===a){ytClear();schedule();}},Math.max(1,(Number(r.expires_in)||3600)-30)*1000);
+            ytFeed(a);
+          }}).requestAccessToken({prompt:'select_account'});}catch{failed();}
+      });
+      a.row.replaceChildren(ytNode('h2','YouTube'),id,go,ytNode('button','Annuler',()=>ytStart(a)),status);
+    });
+    a.row.replaceChildren(ytNode('h2','YouTube'),open,ytNode('small',msg));
+  }
+  function ytFeed(a){a.row.replaceChildren(ytNode('button','Déconnecter YouTube',()=>{ytClear();schedule();}));}
   function bindVisit(headers){
     if(!headers.has('authorization') || !headers.has('x-vela-device-id'))return;
     if(visit && headers.get('authorization')===visit.headers.get('authorization') && headers.get('x-vela-device-id')===visit.headers.get('x-vela-device-id'))return;
     closePreview();if(tracking?.open)tracking.close();
     pendingTech=null;
+    ytClear();
     visit={n:++visitNumber,headers,heroes:new Map(),counts:new Map(),mine:false,preview:false};
     getVisitInfo(visit,'').catch(()=>{});
     schedule();
@@ -791,7 +866,7 @@
     const path=new URL(args[0]?.url||args[0],location.href);
     const local=path.origin===location.origin && path.pathname.startsWith(base+'v0/');
     if(local && path.pathname.startsWith(base+'v0/auth/')){
-      visit=null;current=null;pendingTech=null;detailSerial++;
+      ytClear();visit=null;current=null;pendingTech=null;detailSerial++;
       closePreview();if(tracking?.open)tracking.close();schedule();
     }else if(local && !path.pathname.startsWith(base+'v0/images/')){
       bindVisit(localHeaders(args));
