@@ -665,8 +665,10 @@ func (i *instance) libraryItems(w http.ResponseWriter, r *http.Request) {
 	}
 	if animation != "" {
 		id = animation
+		folder = ""
 		animationQuery(&q)
 	}
+	scopeAnimation(view, animation, tab, &q)
 	if personal {
 		if tab == "liked" {
 			yes := true

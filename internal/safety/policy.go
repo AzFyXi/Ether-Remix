@@ -20,6 +20,7 @@ import (
 	"github.com/braedonsaunders/ether/internal/contentrating"
 	"github.com/braedonsaunders/ether/internal/core"
 	"github.com/braedonsaunders/ether/internal/frontend/kit/route"
+	"github.com/braedonsaunders/ether/internal/remixanimation"
 	"github.com/braedonsaunders/ether/internal/store"
 	"github.com/braedonsaunders/ether/internal/viewerpolicy"
 )
@@ -375,7 +376,7 @@ func (s *Service) SetMaxRating(context.Context, *core.User, string) error {
 // PolicyAllowed evaluates mandatory safety and share restrictions for u without
 // consulting catalogue visibility rules.
 func (s *Service) PolicyAllowed(u *core.User, t *core.Title) bool {
-	if t == nil || t.Adult {
+	if t == nil || t.Adult || (remixanimation.Enabled() && remixanimation.Explicit(t)) {
 		return false
 	}
 	if u == nil {
@@ -524,7 +525,9 @@ func (s *Service) BrowseBlocks(u *core.User) (genres, keywords []string) {
 		return nil, nil
 	}
 	p := s.ForUser(u)
-	return append([]string(nil), p.BlockedGenres...), append([]string(nil), p.BlockedKeywords...)
+	kw := append([]string(nil), p.BlockedKeywords...)
+	if remixanimation.Enabled() { kw = remixanimation.Blocked(kw) }
+	return append([]string(nil), p.BlockedGenres...), kw
 }
 
 // BrowseShareFilter is the parsed plex.tv share predicate for one library

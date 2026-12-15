@@ -15,6 +15,7 @@ import (
 	"github.com/braedonsaunders/ether/internal/core"
 	"github.com/braedonsaunders/ether/internal/libraryfilter"
 	"github.com/braedonsaunders/ether/internal/pse/alkoonly"
+	"github.com/braedonsaunders/ether/internal/remixanimation"
 	"github.com/braedonsaunders/ether/internal/store"
 )
 
@@ -802,6 +803,11 @@ func (c *Catalog) browseWhereTier(f core.Filter, membershipOnly bool, tier brows
 			conds[len(conds)-1] = "(" + conds[len(conds)-1] + " OR " + alko + ")"
 		}
 		conds = append(conds, "t.adult=0")
+		if f.RemixAnimation != "" {
+			guard, params := remixanimation.SQL(f.RemixAnimation)
+			conds = append(conds, "("+guard+")")
+			args = append(args, params...)
+		}
 		// queryTitles keeps released titles, plus explicitly enabled upcoming
 		// movies. Apply that same guard before counting and paging.
 		// The Postgres driver binds Go bools as 0/1 for the BIGINT flag

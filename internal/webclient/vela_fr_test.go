@@ -38,6 +38,10 @@ func TestRemixFrenchShell(t *testing.T) {
 		t.Fatal("default shell must not change")
 	}
 	t.Setenv("VELA_WEB_FR","1")
+	t.Setenv("VELA_YOUTUBE_CLIENT_ID","123-public.apps.googleusercontent.com")
+	if !strings.Contains(string(patchVelaHTML(doc,"",false,false,"/vela")), `data-youtube-client="123-public.apps.googleusercontent.com"`) { t.Fatal("missing public OAuth client") }
+	t.Setenv("VELA_YOUTUBE_CLIENT_ID","not-a-client-id")
+	if strings.Contains(string(patchVelaHTML(doc,"",false,false,"/vela")), "data-youtube-client") { t.Fatal("unexpected OAuth value") }
 	t.Setenv("VELA_WEB_AURORA","1")
 	t.Setenv("VELA_WEB_LABEL", `Name"><script>alert(1)</script>`)
 	got := string(patchVelaHTML(doc, "", false, false, "/films"))

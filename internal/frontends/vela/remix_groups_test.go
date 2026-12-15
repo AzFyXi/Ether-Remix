@@ -3,8 +3,35 @@ package vela
 import (
 	"net/http/httptest"
 	"testing"
+	"strings"
+	"github.com/braedonsaunders/ether/internal/remixanimation"
 	"github.com/braedonsaunders/ether/internal/frontend"
 )
+
+func TestRemixFamily(t *testing.T) {
+	t.Setenv("VELA_WEB_FR", "1")
+	t.Setenv("VELA_REMIX_LIBRARY", "1")
+	t.Setenv("VELA_FAMILY_CATALOG", "1")
+	shows := frontend.View{ID:"2", Type:frontend.TypeShow}
+	if animationTabs([]frontend.View{shows}, shows, libraryWire(shows), "anime") != "2" { t.Fatal("missing series tab") }
+	for _, row := range []struct{ title frontend.Title; family, anime bool }{
+		{frontend.Title{Title:"Olive et Tom", Language:"ja"}, true,false},
+		{frontend.Title{Title:"Bouba", Language:"ja"}, true,false},
+		{frontend.Title{Title:"Les Schtroumpfs"}, true,false},
+		{frontend.Title{Title:"One Piece", Language:"ja"}, false,true},
+		{frontend.Title{Title:"Unknown"}, false,false},
+		{frontend.Title{Genres:[]string{"Kids"}}, true,false},
+		{frontend.Title{Title:"Bouba", Keywords:[]string{"hentai"}}, false,false},
+		{frontend.Title{Title:"Les Simpson",ContentRating:"TV-14"}, false,false},
+		{frontend.Title{Title:"Hentai", Language:"ja"}, false,false},
+	} {
+		if remixanimation.Match(row.title,"family") != row.family || remixanimation.Match(row.title,"anime") != row.anime { t.Errorf("wrong shelf for %q",row.title.Title) }
+	}
+	for _, mode := range []string{"family","anime"} {
+		sql,args := remixanimation.SQL(mode)
+		if strings.Count(sql,"?") != len(args) { t.Fatal("mismatched animation query parameters") }
+	}
+}
 
 func TestRemixFolderScope(t *testing.T) {
 	t.Setenv("VELA_REMIX_LIBRARY","1")

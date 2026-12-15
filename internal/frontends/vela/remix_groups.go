@@ -13,6 +13,11 @@ import (
 // Expose the two filtered catalogues only inside the animation shelf. Both
 // the shelf and the source must be in the current viewer's authorized views.
 func animationTabs(views []frontend.View, shelf frontend.View, wire object, tab string) string {
+	if os.Getenv("VELA_FAMILY_CATALOG") == "1" && personalView(shelf) && shelf.ID == "2" && shelf.Type == frontend.TypeShow {
+		wire["tabs"] = append(wire["tabs"].([]object), personalTab("anime", "Animés japonais"))
+		if tab == "anime" { return shelf.ID }
+		return ""
+	}
 	if !frenchWeb() || !remixBrowser(shelf) || !remixFolder(shelf) ||
 		!strings.EqualFold(strings.TrimSpace(shelf.Name), "Dessins animés") {
 		return ""
@@ -41,6 +46,15 @@ func animationTabs(views []frontend.View, shelf frontend.View, wire object, tab 
 
 func animationQuery(q *frontend.ItemQuery) {
 	q.Filter.Genres = []string{"Animation"}
+}
+
+func scopeAnimation(view frontend.View, source, tab string, q *frontend.ItemQuery) {
+	if os.Getenv("VELA_FAMILY_CATALOG") != "1" { return }
+	if source != "" && tab == "anime" {
+		q.Filter.RemixAnimation = "anime"
+	} else if remixFolder(view) && strings.EqualFold(strings.TrimSpace(view.Name), "Dessins animés") {
+		q.Filter.RemixAnimation = "family"
+	}
 }
 
 type combinedReader interface {

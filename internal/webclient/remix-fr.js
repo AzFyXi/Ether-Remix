@@ -7,6 +7,7 @@
   // custom wordmarks set by the owner through Ether's native branding page.
   const label=document.currentScript.dataset.library?.trim();
   const colors=document.currentScript.dataset.theme==='aurora';
+  const youtubeClient=document.currentScript.dataset.youtubeClient||'';
   let lastIssue=null;
   function capacityText(){
     if(lastIssue && lastIssue.page===location.pathname && Date.now()-lastIssue.at<120000) return lastIssue.text;
@@ -727,7 +728,7 @@
     if(!url.pathname.startsWith(base+'library/'))return;
     const id=url.pathname.slice((base+'library/').length);
     const view=url.searchParams.get('view')||'library';
-    if(!/^\d+$/.test(id) || !['library','nas','animfilms','animseries'].includes(view))return;
+    if(!/^\d+$/.test(id) || !['library','nas','animfilms','animseries','anime'].includes(view))return;
     return {view,endpoint:base+'v0/remix-count/'+id+(view==='library'?'':'?tab='+view)};
   }
   function countText(n){
@@ -749,7 +750,7 @@
     if(!target && url.pathname.startsWith(base+'title/') && previous && previous.visit===session.n){
       target=previous.target;
     }
-    const labels={nas:/^Sur le NAS$/,animfilms:/^Films TMDB$/,animseries:/^Séries TMDB$/,library:/^(Bibliothèque|Library)$/};
+    const labels={nas:/^Sur le NAS$/,animfilms:/^Films TMDB$/,animseries:/^Séries TMDB$/,anime:/^Animés japonais$/,library:/^(Bibliothèque|Library)$/};
     const active=tab && target && labels[target.view].test(tab.getAttribute('aria-label'));
     for(const node of document.querySelectorAll('[data-remix-total]')){
       if(!active || node!==tab || node.dataset.remixScope!==target.endpoint || node.dataset.remixVisit!==String(session.n)){
@@ -832,7 +833,7 @@
       const status=ytNode('small');status.setAttribute('role','status');
       const go=ytNode('button','Continuer avec Google',()=>{
         if(yt!==a)return;
-        const client_id=id.value.trim();
+        const client_id=youtubeClient||id.value.trim();
         if(!/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(client_id)){
           status.textContent='Collez uniquement l’ID client Web en .apps.googleusercontent.com';return;
         }
@@ -843,7 +844,7 @@
           script.onerror=()=>{go.disabled=false;status.textContent='Google est inaccessible. Réessayez.';};
           document.head.append(script);return;
         }
-        try{localStorage.setItem('remix.yt.client',client_id);}catch{}
+        if(!youtubeClient)try{localStorage.setItem('remix.yt.client',client_id);}catch{}
         const scope='https://www.googleapis.com/auth/youtube.readonly';
         const failed=()=>{if(yt===a){go.disabled=false;status.textContent='Connexion annulée ou refusée. Vérifiez le compte de test et l’origine Google.';}};
         go.disabled=true;
@@ -856,7 +857,10 @@
             ytFeed(a);
           }}).requestAccessToken({prompt:'select_account'});}catch{failed();}
       });
-      a.row.replaceChildren(ytNode('h2','YouTube'),id,go,ytNode('button','Annuler',()=>ytStart(a)),status);
+      if(youtubeClient){
+        a.row.replaceChildren(ytNode('h2','YouTube'),go,ytNode('button','Annuler',()=>ytStart(a)),status);
+        go.onclick();
+      }else a.row.replaceChildren(ytNode('h2','YouTube'),id,go,ytNode('button','Annuler',()=>ytStart(a)),status);
     });
     a.row.replaceChildren(ytNode('h2','YouTube'),open,ytNode('small',msg));
   }
@@ -1090,7 +1094,7 @@
          u.pathname.startsWith(base+'v0/libraries/')){
         const grid=u.pathname.slice((base+'v0/libraries/').length).match(/^(\d+)\/items$/);
         const tab=u.searchParams.get('tab');
-        if(grid && (tab==='animfilms'||tab==='animseries')){
+        if(grid && (tab==='animfilms'||tab==='animseries'||tab==='anime')){
           (active.animationReady??=new Set()).add(base+'v0/remix-count/'+grid[1]+'?tab='+tab);
           schedule();
         }

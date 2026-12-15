@@ -469,7 +469,12 @@ func patchVelaHTML(raw []byte, appName string, hasCustomIcon, iconIsSVG bool, ba
 		theme := ""
 		if os.Getenv("VELA_WEB_AURORA") == "1" { theme = "aurora" }
 		label := html.EscapeString(strings.TrimSpace(os.Getenv("VELA_WEB_LABEL")))
-		tag := `<script data-theme="`+theme+`" data-library="`+label+`" src="/vela/remix-fr.js"></script>`
+		// OAuth client IDs are public. Never embed a secret or an arbitrary value.
+		google := ""
+		if id := strings.TrimSpace(os.Getenv("VELA_YOUTUBE_CLIENT_ID")); regexp.MustCompile(`^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$`).MatchString(id) {
+			google = ` data-youtube-client="` + id + `"`
+		}
+		tag := `<script data-theme="`+theme+`" data-library="`+label+`"`+google+` src="/vela/remix-fr.js"></script>`
 		out = bytes.Replace(out, []byte("</head>"), []byte(tag+"</head>"), 1)
 	}
 	// The release's Expo mount starts empty. Its first render removes

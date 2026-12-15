@@ -322,6 +322,7 @@ type tallyShape struct {
 // is counted directly.
 func (c *Catalog) tallyShape(f core.Filter) (tallyShape, bool) {
 	var s tallyShape
+	if f.RemixAnimation != "" { return s, false }
 	switch f.Type {
 	case core.TypeMovie, core.TypeShow:
 		s.types = []string{string(f.Type)}

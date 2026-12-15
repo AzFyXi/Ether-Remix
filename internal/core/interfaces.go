@@ -112,6 +112,7 @@ type LibraryPersonCredit struct {
 
 // Filter narrows a browse or a smart collection. Zero values mean "any".
 type Filter struct {
+	RemixAnimation string `json:"-"` // internal family or anime shelf, included in browse cache keys
 	// Topic matches a bounded local keyword/overview candidate set.
 	Topic               string       `json:"topic,omitempty"`
 	LocalOnly           bool         `json:"-"` // console filtering never hydrates remote credits on the request path

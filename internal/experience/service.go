@@ -16,6 +16,7 @@ import (
 	"github.com/braedonsaunders/ether/internal/frontend"
 	"github.com/braedonsaunders/ether/internal/frontend/kit/paging"
 	"github.com/braedonsaunders/ether/internal/reqmemo"
+	"github.com/braedonsaunders/ether/internal/remixanimation"
 	"github.com/braedonsaunders/ether/internal/state"
 )
 
@@ -3574,6 +3575,7 @@ func (s *Service) matchesUserQuery(ctx context.Context, v *core.User, t core.Tit
 }
 
 func matchesFilter(t core.Title, f core.Filter) bool {
+	if f.RemixAnimation != "" && !remixanimation.Match(t, f.RemixAnimation) { return false }
 	enf := contentrating.EffectiveEnforcement(t.EnforcementRating, t.ContentRating, t.Adult, t.Keywords)
 	if f.MaxContentRating != "" && contentrating.EnforceExceeds(enf, f.MaxContentRating) {
 		return false

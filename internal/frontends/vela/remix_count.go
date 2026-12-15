@@ -52,8 +52,10 @@ func (i *instance) remixCount(w http.ResponseWriter, r *http.Request) {
 		id := view.ID
 		if animation != "" {
 			id = animation
+			folder = ""
 			animationQuery(&q)
 		}
+		scopeAnimation(view, animation, tab, &q)
 		page, _, _, err := i.remixPage(r, v, id, folder, q, &liveCursor{})
 		if err != nil {
 			fail(w, err, r)
