@@ -850,7 +850,66 @@
     });
     a.row.replaceChildren(ytNode('h2','YouTube'),open,ytNode('small',msg));
   }
-  function ytFeed(a){a.row.replaceChildren(ytNode('button','Déconnecter YouTube',()=>{ytClear();schedule();}));}
+  async function ytGet(a,resource,args){
+    if(yt!==a || !a.token)throw Error('session');
+    const url=new URL('https://www.googleapis.com/youtube/v3/'+resource);
+    url.search=new URLSearchParams(args);
+    const res=await send.call(window,url.href,{headers:{Authorization:'Bearer '+a.token},credentials:'omit',
+      redirect:'error',cache:'no-store',signal:AbortSignal.any([a.stop.signal,AbortSignal.timeout(12000)])});
+    if(!res.ok)throw Error(String(res.status));
+    return res.json();
+  }
+  function ytLatest(rows){
+    return [...new Map(rows.filter(v=>/^[\w-]{11}$/.test(v.id)&&v.snippet&&v.status?.privacyStatus!=='private')
+      .map(v=>[v.id,v])).values()].sort((x,y)=>Date.parse(y.snippet.publishedAt)-Date.parse(x.snippet.publishedAt));
+  }
+  async function ytLoad(a){
+    if(a.busy || yt!==a)return;
+    a.busy=true;a.status.textContent='Recherche des vidéos…';
+    try{
+      const ids=new Set();
+      const page=await ytGet(a,'subscriptions',{part:'snippet',mine:true,maxResults:50,order:'relevance'});
+      const channels=page.items.map(x=>x.snippet.resourceId.channelId);
+      if(channels.length){
+        const info=await ytGet(a,'channels',{part:'contentDetails',id:channels.join(','),maxResults:50});
+        const queue=info.items.map(c=>c.contentDetails.relatedPlaylists.uploads).filter(Boolean);
+        async function worker(){
+          while(queue.length && yt===a){
+            const r=await ytGet(a,'playlistItems',{playlistId:queue.shift(),part:'contentDetails',maxResults:4});
+            for(const item of r.items)ids.add(item.contentDetails.videoId);
+          }
+        }
+        await Promise.all(Array.from({length:4},worker));
+      }
+      const videos=[],pending=[...ids];
+      while(pending.length){
+        const r=await ytGet(a,'videos',{id:pending.splice(0,50).join(','),part:'snippet,contentDetails,status',maxResults:50});
+        videos.push(...r.items);
+      }
+      if(yt!==a)return;
+      a.items=ytLatest(videos);ytDraw(a);
+    }catch(e){
+      if(yt===a)a.status.textContent=e.message==='403'?'Accès refusé ou quota Google épuisé. Vérifiez YouTube Data API v3.':'Chargement impossible. Vérifiez la connexion et réessayez.';
+    }finally{a.busy=false;}
+  }
+  function ytWatch(v){window.open('https://www.youtube.com/watch?v='+v.id,'_blank','noopener');}
+  function ytDraw(a){
+    const cards=a.items.slice(0,20);
+    a.status.textContent=cards.length?'':'Aucune vidéo disponible.';
+    a.list.replaceChildren(...cards.map(v=>{
+      const s=v.snippet,b=ytNode('button','',()=>ytWatch(v,a)),img=ytNode('img');
+      img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
+      img.src='https://i.ytimg.com/vi/'+v.id+'/mqdefault.jpg';
+      b.append(img,ytNode('strong',s.title),ytNode('small',s.channelTitle+' · '+new Date(s.publishedAt).toLocaleDateString('fr-FR')));
+      return b;
+    }));
+  }
+  function ytFeed(a){
+    a.list=ytNode('div');a.status=ytNode('small');a.status.setAttribute('role','status');
+    a.row.replaceChildren(ytNode('h2','YouTube · Mes abonnements'),ytNode('button','Actualiser',()=>ytLoad(a)),
+      ytNode('button','Déconnecter YouTube',()=>{ytClear();schedule();}),a.status,a.list);
+    ytLoad(a);
+  }
   function bindVisit(headers){
     if(!headers.has('authorization') || !headers.has('x-vela-device-id'))return;
     if(visit && headers.get('authorization')===visit.headers.get('authorization') && headers.get('x-vela-device-id')===visit.headers.get('x-vela-device-id'))return;
@@ -1168,6 +1227,18 @@
     style.textContent+='.remix-facts{display:flex;flex-wrap:wrap;gap:14px 36px;margin:0 0 24px;font:500 16px/1.35 system-ui}.remix-facts dt{color:#8edbff;font-size:13px;font-weight:600}.remix-facts dd{margin:4px 0 0}.remix-track small{display:block;white-space:normal}.remix-related{padding-bottom:32px}';
     if(colors || label) style.textContent+=jellyStyle;
     if(colors) style.textContent+=desktopNav;
+    style.textContent+=`
+      .remix-yt{display:flex;align-items:center;gap:12px;flex-wrap:wrap;width:100%;padding:20px 4%;box-sizing:border-box;color:#fff;font:500 14px system-ui}
+      .remix-yt h2{font:700 21px system-ui;margin:0 auto 0 0}
+      .remix-yt :is(button,input,select){border-radius:24px;border:1px solid #ffffff36;background:#18253a;color:white;padding:10px 15px;min-height:44px;max-width:100%;cursor:pointer;font:600 14px system-ui}
+      .remix-yt input{width:min(360px,100%);cursor:text}
+      .remix-yt small{color:#bcc8d8;font:500 13px/1.5 system-ui}
+      .remix-yt>div{display:flex;width:100%;gap:16px;overflow-x:auto;scroll-snap-type:x proximity;padding:5px 0 12px}
+      .remix-yt>div button{flex:0 0 min(78vw,310px);border:0;background:none;text-align:left;padding:0;scroll-snap-align:start;border-radius:14px}
+      .remix-yt img{width:100%;aspect-ratio:16/9;border-radius:14px;background:#1a2539;display:block;object-fit:cover}
+      .remix-yt strong{margin:8px 0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font:650 16px/1.35 system-ui}
+      .remix-yt :is(button,select,input):is(:hover,:focus-visible){outline:2px solid #5ecbff;outline-offset:-2px}
+    `;
     document.head.append(style);
     translate(document.body);
     watchArt(document.body);
