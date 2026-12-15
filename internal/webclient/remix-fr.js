@@ -792,8 +792,7 @@
     a.stop.abort();clearTimeout(a.timer);clearInterval(a.refresh);
     a.dialog?.remove();a.row.remove();a.token='';a.items=[];a.cache?.clear();
   }
-  window.addEventListener('pagehide',ytClear);
-  window.addEventListener('pageshow',schedule);
+
   function ytMount(){
     if(yt && yt.visit!==visit)ytClear();
     if(!colors || location.protocol!=='https:' || !visit)return;
@@ -811,7 +810,7 @@
       const anchor=h?.closest('section');
       if(anchor && anchor!==main && !anchor.contains(main)){
         if(/liste|watchlist|my list/i.test(h.textContent))anchor.after(yt.row);else anchor.before(yt.row);
-      }else main.append(yt.row);
+      }else if(h && h.parentElement!==main)h.parentElement.before(yt.row);else main.append(yt.row);
     }
   }
   function ytStart(a,msg=''){
@@ -852,6 +851,7 @@
   }
   async function ytGet(a,resource,args){
     if(yt!==a || !a.token)throw Error('session');
+    if(++a.calls>350)throw Error('budget');
     const url=new URL('https://www.googleapis.com/youtube/v3/'+resource);
     url.search=new URLSearchParams(args);
     const res=await send.call(window,url.href,{headers:{Authorization:'Bearer '+a.token},credentials:'omit',
@@ -881,6 +881,8 @@
   async function ytLoad(a){
     if(a.busy || yt!==a)return;
     const source=a.source.value;
+    const saved=a.cache.get(source);
+    if(saved && Date.now()-saved.time<60000){a.items=saved.items;ytDraw(a);return;}
     a.busy=true;a.source.disabled=true;a.status.textContent='Recherche des vidéos…';
     try{
       const ids=new Set();
@@ -902,7 +904,9 @@
             for(const item of r.items)ids.add(item.contentDetails.videoId);
           }
         }
-        await Promise.all(Array.from({length:4},worker));
+        const jobs=await Promise.allSettled(Array.from({length:4},worker));
+        const failed=jobs.find(j=>j.status==='rejected');
+        if(failed)throw failed.reason;
         }while(token && yt===a);
       }
       const videos=[],pending=[...ids];
@@ -911,9 +915,11 @@
         videos.push(...r.items);
       }
       if(yt!==a)return;
-      a.items=ytLatest(videos);ytDraw(a);
+      a.items=ytLatest(videos);
+      if(a.cache.size>=8)a.cache.delete(a.cache.keys().next().value);
+      a.cache.set(source,{time:Date.now(),items:a.items});ytDraw(a);
     }catch(e){
-      if(yt===a)a.status.textContent=e.message==='403'?'Accès refusé ou quota Google épuisé. Vérifiez YouTube Data API v3.':'Chargement impossible. Vérifiez la connexion et réessayez.';
+      if(yt===a)a.status.textContent=e.message==='budget'?'Limite de 350 requêtes atteinte pour cette session.':e.message==='403'?'Accès refusé ou quota Google épuisé. Vérifiez YouTube Data API v3.':'Chargement impossible. Vérifiez la connexion et réessayez.';
     }finally{a.busy=false;a.source.disabled=false;}
   }
   function ytWatch(v,a){
@@ -933,6 +939,7 @@
     d.onclose=()=>{d.remove();if(a.dialog===d)a.dialog=null;};d.showModal();
   }
   function ytDraw(a){
+    if(yt!==a)return;
     const filtered=a.items.filter(v=>(!a.long || ytSeconds(v.contentDetails.duration)>=180) &&
       (!a.only || a.favs.has(v.snippet.channelId)));
     const cards=filtered.slice(0,a.limit);a.more.hidden=filtered.length<=a.limit;
@@ -961,6 +968,8 @@
       const b=ytNode('button',label,()=>{a[key]=!a[key];b.setAttribute('aria-pressed',String(a[key]));ytDraw(a);});
       b.setAttribute('aria-pressed','false');return b;
     };
+    a.calls=0;a.cache=new Map();
+    a.refresh=setInterval(()=>{if(yt===a && !document.hidden && a.row.isConnected && a.calls<170)ytLoad(a);},1800000);
     ytOptions(a);
     a.row.replaceChildren(ytNode('h2','YouTube'),a.source,toggle('Favoris','only'),toggle('3 min et plus','long'),ytNode('button','Actualiser',()=>ytLoad(a)),
       ytNode('button','Déconnecter YouTube',()=>{ytClear();schedule();}),a.status,a.list,a.more);
@@ -1213,6 +1222,8 @@
     current=null;
   }
   function boot(){
+    window.addEventListener('pagehide',ytClear);
+    window.addEventListener('pageshow',schedule);
     if(label){
       const syncTitle=()=>{
         const title=pageName(document.title,label);

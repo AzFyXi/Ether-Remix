@@ -304,3 +304,29 @@ test('Missing integration stays hidden and the French labels remain active',()=>
   assert.equal(fr('Most popular'),'Les plus populaires');
   assert.equal(fr('Release year'),'Année de sortie');
 });
+test('YouTube · 15 sessions indépendantes, tri, filtre et purge',async()=>{
+  for(let n=0;n<15;n++){
+    const calls=[],scope={window:{fetch:async(url,opt)=>{
+      calls.push({url,opt});
+      return {ok:true,json:async()=>({items:[]})};
+    }},document:{currentScript:{src:'https://test.invalid/vela/remix-fr.js',dataset:{}},readyState:'loading',addEventListener(){}},
+      URL,URLSearchParams,AbortSignal,clearTimeout,clearInterval,IntersectionObserver:class{}};
+    vm.runInNewContext(script.replace('  function boot(){','  window.api={ytSeconds,ytLatest,ytGet,ytClear,attach:x=>yt=x};function boot(){'),scope);
+    const api=scope.window.api;
+    assert.equal(api.ytSeconds('PT1H2M3S'),3723);
+    const item=(id,date)=>({id,snippet:{publishedAt:date}});
+    const a=item('a'.repeat(11),'2025-01-01'),b=item('b'.repeat(11),'2026-01-01');
+    assert.deepEqual(Array.from(api.ytLatest([a,b,a,item('bad','2026-01-01')]),v=>v.id),[b.id,a.id]);
+    const state={stop:new AbortController(),token:'test-'+n,calls:0,row:{remove(){}},cache:new Map([['q',1]])};
+    api.attach(state);
+    await api.ytGet(state,'subscriptions',{mine:true});
+    assert.equal(calls[0].opt.headers.Authorization,'Bearer test-'+n);
+    assert.equal(calls[0].url,'https://www.googleapis.com/youtube/v3/subscriptions?mine=true');
+    state.calls=350;
+    await assert.rejects(api.ytGet(state,'videos',{}),/budget/);
+    api.ytClear();
+    assert.equal(state.token,'');assert.equal(state.cache.size,0);assert.ok(state.stop.signal.aborted);
+    await assert.rejects(api.ytGet(state,'videos',{}),/session/);
+    assert.equal(calls.length,1);
+  }
+});
