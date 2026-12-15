@@ -740,7 +740,10 @@
   const gridScopes=new WeakMap();
   function libraryCount(){
     const url=new URL(location.href),session=visit;
-    const tab=session && document.querySelector('[role="tablist"] [role="tab"][aria-selected="true"]');
+    // Vela keeps previous routes mounted inside aria-hidden containers.
+    const selector='[role="tablist"] [role="tab"][aria-selected="true"]';
+    const tab=session && (document.querySelector(selector+':not([aria-hidden="true"] *)') ||
+      (url.pathname.startsWith(base+'title/') && [...document.querySelectorAll(selector)].find(t=>gridScopes.get(t)?.visit===session.n)));
     const previous=tab && gridScopes.get(tab);
     let target=countTarget(url);
     if(!target && url.pathname.startsWith(base+'title/') && previous && previous.visit===session.n){
@@ -1328,7 +1331,7 @@
           watchArt(m.target);
         }
         else if(m.type==='attributes'){
-          if(m.attributeName==='aria-selected') changed=true;
+          if(m.attributeName==='aria-selected' || m.attributeName==='aria-hidden') changed=true;
           else attrs(m.target);
         }
         else if(m.type==='characterData') translateText(m.target);
@@ -1348,7 +1351,7 @@
         if(!p){translate(n);watchArt(n);}
       }
       if(changed) schedule();
-    }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','placeholder','title','src','aria-selected']});
+    }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','placeholder','title','src','aria-selected','aria-hidden']});
     window.addEventListener('popstate',schedule);
     window.navigation?.addEventListener('currententrychange',schedule);
     window.addEventListener('pageshow',schedule);

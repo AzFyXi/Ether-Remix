@@ -347,3 +347,15 @@ test('YouTube waits for the Vela scroll shelves, then follows Ma liste only once
   assert.equal(count,1);assert.equal(shelf.nextElementSibling.className,'remix-yt');
   assert.equal(main.children.length,0);
 });
+test('Library count ignores the previously mounted hidden library',()=>{
+  const {libraryCount,session,document,location}=setup();
+  const make=()=>({dataset:{},getAttribute:()=> 'Bibliothèque',setAttribute(){},removeAttribute(){}});
+  const hidden=make(),visible=make();
+  document.querySelector=q=>q.includes(':not([aria-hidden="true"] *)')?visible:hidden;
+  document.querySelectorAll=()=>[hidden,visible];
+  location.href=location.origin+'/vela/library/2?view=library';
+  session({n:1,counts:new Map(),headers:new Headers()});
+  libraryCount();
+  assert.equal(visible.dataset.remixTotal,'…');
+  assert.equal(hidden.dataset.remixTotal,undefined);
+});
